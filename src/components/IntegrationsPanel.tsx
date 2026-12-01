@@ -70,8 +70,8 @@ export function IntegrationsPanel({
               Integrações oficiais do Radar Promo Brasil
             </h2>
             <p className="text-sm text-[#4C607A] dark:text-[#9CB1C9] leading-relaxed">
-              Mapa técnico auditado diretamente do repositório GitHub. Credenciais ficam
-              criptografadas com AES-GCM no servidor e nunca são expostas no navegador ou no APK.
+              Conectores previstos no sistema principal. A presença neste catálogo não confirma
+              que uma loja esteja configurada ou com ofertas disponíveis.
             </p>
           </div>
           <a
@@ -93,7 +93,7 @@ export function IntegrationsPanel({
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">Feed público ativo</p>
+            <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">Fonte das ofertas</p>
             <p className="text-sm font-mono font-medium text-[#0F1E36] dark:text-[#F3F7FC] truncate mt-1">
               {feedEndpoint.replace('https://', '')}
             </p>

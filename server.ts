@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { createRadarFeed, DEFAULT_FEED_URL, FeedError } from './lib/radar-feed.js';
 import express from 'express';
 import * as webpush from 'web-push';
 import crypto from 'node:crypto';
@@ -10,11 +11,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const FEED_URL =
-  process.env.RADAR_OFFERS_FEED_URL ||
-  'https://runnmpzkomcdawwzuift.supabase.co/functions/v1/radar-offers-feed';
-
-const ALLOWED_SORTS = new Set(['recent', 'discount', 'score']);
+const FEED_URL = process.env.RADAR_OFFERS_FEED_URL || DEFAULT_FEED_URL;
+const readRadarFeed = createRadarFeed({ url: FEED_URL });
 
 const DEFAULT_TRENDING_TERMS = [
   'PlayStation 5',
@@ -303,36 +301,8 @@ async function runBackgroundPushCheck(): Promise<void> {
   const activeSubs = Array.from(pushSubscribers.values()).filter((sub) => sub.alerts.length > 0);
   if (activeSubs.length === 0) return;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const upstream = new URL(FEED_URL);
-    upstream.searchParams.set('page', '1');
-    upstream.searchParams.set('limit', '50');
-    upstream.searchParams.set('sort', 'recent');
-
-    const response = await fetch(upstream.toString(), {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!response.ok) return;
-
-    const payload = (await response.json()) as { offers?: unknown[] };
-    const rawOffers = Array.isArray(payload?.offers) ? payload.offers : [];
-    const offers = rawOffers
-      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-      .map((item) => ({
-        id: String(item.id || '').trim(),
-        title: String(item.title || 'Oferta').trim(),
-        source: String(item.source || '').trim(),
-        currentPrice: safeNumber(item.currentPrice),
-        affiliateUrl: safeHttpsUrl(item.affiliateUrl),
-        category: String(item.category || '').trim(),
-        couponCode: String(item.couponCode || '').trim(),
-      }))
-      .filter((o) => o.id.length > 0);
-
+    const { offers } = await readRadarFeed({ page: 1, limit: 50, sort: 'recent' });
     if (offers.length === 0) return;
 
     for (const sub of activeSubs) {
@@ -379,7 +349,7 @@ async function runBackgroundPushCheck(): Promise<void> {
       }
     }
   } catch {
-    clearTimeout(timer);
+    // The feed client applies timeout and backoff. Retry on the next scheduled check.
   }
 }
 
@@ -691,92 +661,16 @@ async function createServer() {
   });
 
   app.get('/api/offers', async (req, res) => {
-    const page = Math.max(1, Math.min(1000, Number.parseInt(String(req.query.page || '1'), 10) || 1));
-    const limit = Math.max(1, Math.min(60, Number.parseInt(String(req.query.limit || '30'), 10) || 30));
-    const q = String(req.query.q || '').trim().slice(0, 120);
-    const category = String(req.query.category || '').trim().slice(0, 80);
-    const rawSort = String(req.query.sort || 'recent').trim();
-    const sort = ALLOWED_SORTS.has(rawSort) ? rawSort : 'recent';
-
-    const upstream = new URL(FEED_URL);
-    upstream.searchParams.set('page', String(page));
-    upstream.searchParams.set('limit', String(limit));
-    upstream.searchParams.set('sort', sort);
-    if (q) {
-      upstream.searchParams.set('q', q);
-      if (page === 1) recordServerSearchTerm(q);
-    }
-    if (category) upstream.searchParams.set('category', category);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-
     try {
-      const response = await fetch(upstream.toString(), {
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      const contentType = response.headers.get('content-type') || '';
-      const payload = contentType.includes('application/json') ? await response.json() : null;
-
-      if (!response.ok) {
-        return res.status(response.status).json({
-          error:
-            (payload && typeof payload.error === 'string' && payload.error) ||
-            `O feed oficial retornou HTTP ${response.status}.`,
-          code: (payload && payload.code) || 'UPSTREAM_ERROR',
-          upstreamStatus: response.status,
-          offers: [],
-          total: 0,
-          hasMore: false,
-        });
-      }
-
-      const rawOffers = Array.isArray(payload?.offers) ? payload.offers : [];
-      const offers = rawOffers
-        .filter((item: unknown): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-        .map((item: Record<string, unknown>) => ({
-          id: String(item.id || '').trim(),
-          title: String(item.title || 'Oferta').trim(),
-          source: String(item.source || '').trim(),
-          currentPrice: safeNumber(item.currentPrice),
-          originalPrice: safeNumber(item.originalPrice),
-          imageUrl: safeImageUrl(item.imageUrl),
-          affiliateUrl: safeHttpsUrl(item.affiliateUrl),
-          discountPercent: Math.min(100, Math.round(safeNumber(item.discountPercent))),
-          category: String(item.category || '').trim(),
-          couponCode: String(item.couponCode || '').trim(),
-          createdAt: typeof item.createdAt === 'string' ? item.createdAt : null,
-        }))
-        .filter((o: { id: string }) => o.id.length > 0);
-
+      const payload = await readRadarFeed(req.query);
+      if (payload.page === 1 && req.query.q) recordServerSearchTerm(String(req.query.q));
       res.setHeader('Cache-Control', 'public, max-age=30');
-      return res.json({
-        source: typeof payload?.source === 'string' ? payload.source : 'Radar Promo Brasil',
-        generatedAt: typeof payload?.generatedAt === 'string' ? payload.generatedAt : new Date().toISOString(),
-        page,
-        limit,
-        sort,
-        total: Number.isFinite(Number(payload?.total)) ? Number(payload.total) : offers.length,
-        hasMore: payload?.hasMore === true && offers.length > 0,
-        offers,
-        upstreamStatus: response.status,
-      });
+      return res.json(payload);
     } catch (error) {
-      clearTimeout(timer);
-      const isAbort = error instanceof Error && error.name === 'AbortError';
-      return res.status(504).json({
-        error: isAbort
-          ? 'A consulta ao feed oficial demorou mais que o esperado.'
-          : 'Não foi possível conectar ao feed oficial do Radar Promo Brasil.',
-        code: isAbort ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNREACHABLE',
-        upstreamStatus: isAbort ? 504 : 502,
-        offers: [],
-        total: 0,
-        hasMore: false,
-      });
+      const failure = error instanceof FeedError ? error : new FeedError('Feed indisponível.');
+      res.setHeader('Cache-Control', 'no-store');
+      if (failure.retryAfter) res.setHeader('Retry-After', failure.retryAfter);
+      return res.status(failure.status).json({ error: failure.message, code: failure.code, offers: [], total: 0, hasMore: false });
     }
   });
 
@@ -784,6 +678,9 @@ async function createServer() {
     res.setHeader('Cache-Control', 'public, max-age=300');
     return res.json({
       repository: 'https://github.com/emersongabriel29-pixel/radar-promo-brasil',
+      publicSiteRepository: 'https://github.com/emersongabriel29-pixel/radar-promo-blog',
+      audience: 'public',
+      status: 'mapped_not_validated',
       mainSystemUrl: 'https://radar-promo-brasil.hatchable.site',
       feedEndpoint: FEED_URL,
       items: MARKETPLACE_INTEGRATIONS,
