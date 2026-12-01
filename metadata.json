@@ -1,0 +1,8 @@
+{
+  "name": "Radar Promo Brasil",
+  "description": "Portal de ofertas, cupons de desconto e integrações oficiais de marketplaces do Radar Promo Brasil conectado ao feed Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

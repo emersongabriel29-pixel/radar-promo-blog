@@ -1,0 +1,173 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoUrl', 'provider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'provider', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.provider is string && data.provider in ['google', 'facebook', 'x', 'instagram']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPriceAlert(data, userId) {
+      return data.keys().hasAll(['userId', 'term', 'maxPrice', 'store', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'term', 'maxPrice', 'store', 'createdAt'])
+        && data.userId is string && data.userId == request.auth.uid && data.userId == userId && isValidId(data.userId)
+        && data.term is string && data.term.size() >= 1 && data.term.size() <= 120
+        && data.maxPrice is number && data.maxPrice >= 0 && data.maxPrice <= 1000000
+        && data.store is string && data.store.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSavedCoupon(data, userId) {
+      return data.keys().hasAll(['userId', 'code', 'store', 'description', 'url', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'code', 'store', 'description', 'url', 'createdAt'])
+        && data.userId is string && data.userId == request.auth.uid && data.userId == userId && isValidId(data.userId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 60
+        && data.store is string && data.store.size() >= 1 && data.store.size() <= 80
+        && data.description is string && data.description.size() <= 240
+        && data.url is string && data.url.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSearchTrend(data, termSlug) {
+      return data.keys().hasAll(['slug', 'term', 'count', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'term', 'count', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.slug is string && data.slug == termSlug && data.slug.size() >= 1 && data.slug.size() <= 100 && data.slug.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.term is string && data.term.size() >= 2 && data.term.size() <= 80
+        && data.count is int && data.count >= 1 && data.count <= 10000000
+        && data.isPublic is bool && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private user profiles (PII strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'provider', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // User-owned price alerts (Master Gate checks parent user document)
+      match /alerts/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(alertId)
+          && isOwner(userId)
+          && isValidPriceAlert(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(alertId)
+          && isOwner(userId)
+          && isValidPriceAlert(incoming(), userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['term', 'maxPrice', 'store'])
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(alertId) && isOwner(userId) && existing().userId == request.auth.uid;
+      }
+
+      // User-owned saved coupons wallet (Master Gate checks parent user document)
+      match /coupons/{couponId} {
+        allow get: if isValidId(userId) && isValidId(couponId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(couponId)
+          && isOwner(userId)
+          && isValidSavedCoupon(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(couponId)
+          && isOwner(userId)
+          && isValidSavedCoupon(incoming(), userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'store', 'description', 'url'])
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(couponId) && isOwner(userId) && existing().userId == request.auth.uid;
+      }
+    }
+
+    // Public search frequency ranking (Mais buscados)
+    match /searchTrends/{termSlug} {
+      allow get: if isValidId(termSlug) && existing().isPublic == true && existing().count >= 1;
+      allow list: if existing().isPublic == true && existing().count >= 1;
+      allow create: if isVerifiedUser()
+        && isValidId(termSlug)
+        && isValidSearchTrend(incoming(), termSlug)
+        && incoming().count == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(termSlug)
+        && isValidSearchTrend(incoming(), termSlug)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
+        && incoming().slug == existing().slug
+        && incoming().term == existing().term
+        && incoming().isPublic == existing().isPublic
+        && incoming().createdAt == existing().createdAt
+        && incoming().count == existing().count + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
