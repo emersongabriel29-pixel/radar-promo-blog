@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -170,7 +171,7 @@ export function AccountHeaderButton({
             {user.email && (
               <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9] truncate">{user.email}</p>
             )}
-            <p className="text-[11px] font-semibold text-[#058C64] dark:text-[#22C98B] pt-0.5">
+            <p className="text-[11px] font-semibold text-[#087D5B] dark:text-[#22C98B] pt-0.5">
               Conectado via {PROVIDER_LABELS[user.provider]}
             </p>
           </div>
@@ -204,7 +205,7 @@ export function AccountHeaderButton({
               className="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#0F1E36] dark:text-[#F3F7FC] hover:bg-[#EDF2F9] dark:hover:bg-[#162B47] flex items-center justify-between cursor-pointer"
             >
               <span className="inline-flex items-center gap-2">
-                <Ticket className="w-4 h-4 text-[#058C64] dark:text-[#22C98B]" />
+                <Ticket className="w-4 h-4 text-[#087D5B] dark:text-[#22C98B]" />
                 <span>Meus cupons salvos</span>
               </span>
               <span className="font-mono text-[#4C607A] dark:text-[#9CB1C9] tabular-nums">
@@ -248,19 +249,14 @@ export function AccountAuthModal({
   onClose,
   onLogin,
 }: AccountAuthModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  const dialogRef = useDialogFocus(open, onClose);
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -359,7 +355,7 @@ export function AccountAuthModal({
           )}
 
           <div className="pt-2 flex items-center gap-2 text-[11px] text-[#4C607A] dark:text-[#9CB1C9]">
-            <ShieldCheck className="w-4 h-4 text-[#058C64] dark:text-[#22C98B] shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-[#087D5B] dark:text-[#22C98B] shrink-0" />
             <span>Autenticação segura por popup OAuth oficial sem armazenar senhas.</span>
           </div>
         </div>

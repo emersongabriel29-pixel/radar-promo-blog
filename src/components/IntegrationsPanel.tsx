@@ -15,7 +15,7 @@ interface IntegrationsPanelProps {
   feedEndpoint: string;
   selectedIntegrationId: string | null;
   onSelectStoreFilter: (storeName: string) => void;
-  onCopyText: (value: string, label: string) => void;
+  onCopyText: (value: string, label: string) => Promise<boolean>;
 }
 
 const GROUPS: Array<'Todas' | IntegrationGroup> = [
@@ -52,8 +52,8 @@ export function IntegrationsPanel({
     });
   }, [items, activeGroup, filterText]);
 
-  const handleCopyRoute = (id: string, route: string) => {
-    onCopyText(route, 'Rota da integração copiada');
+  const handleCopyRoute = async (id: string, route: string) => {
+    if (!(await onCopyText(route, 'Rota da integração copiada'))) return;
     setCopiedId(id);
     window.setTimeout(() => setCopiedId(null), 1600);
   };
@@ -100,7 +100,7 @@ export function IntegrationsPanel({
           </div>
           <div>
             <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">Segurança de credenciais</p>
-            <p className="text-sm font-semibold text-[#058C64] dark:text-[#22C98B] inline-flex items-center gap-1.5 mt-1">
+            <p className="text-sm font-semibold text-[#087D5B] dark:text-[#22C98B] inline-flex items-center gap-1.5 mt-1">
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>AES-GCM no backend</span>
             </p>
@@ -179,7 +179,7 @@ export function IntegrationsPanel({
                     className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#DCE4F0] dark:border-[#1E3552] bg-[#F4F7FB] dark:bg-[#091322] text-xs font-mono text-[#0F1E36] dark:text-[#F3F7FC] hover:border-[#1769E0] dark:hover:border-[#38BDF8] hover:text-[#1769E0] dark:hover:text-[#38BDF8] transition-colors shrink-0 cursor-pointer"
                   >
                     {copiedId === item.id ? (
-                      <Check className="w-3.5 h-3.5 text-[#058C64] dark:text-[#22C98B]" />
+                      <Check className="w-3.5 h-3.5 text-[#087D5B] dark:text-[#22C98B]" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}

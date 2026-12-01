@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { readLocalList } from './lib/localData';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Baby,
@@ -133,14 +134,17 @@ const THEME_STORAGE_KEY = 'radar_promo_theme';
 
 function readStorageJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    return readLocalList(key) as T;
   } catch {
     return fallback;
   }
 }
 
 export default function App() {
+  const feedRequest = useRef(0);
+  const feedController = useRef<AbortController | null>(null);
+  const instagramPopup = useRef<Window | null>(null);
+  const authUid = useRef<string | null>(null);
   const [view, setView] = useState<AppView>('ofertas');
   const [activeTab, setActiveTab] = useState<FeedTab>('score');
   const [searchInput, setSearchInput] = useState('');
@@ -149,6 +153,7 @@ export default function App() {
   const [selectedStores, setSelectedStores] = useState<string[]>([]);
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<string | null>(null);
 
+  const [catalog, setCatalog] = useState<{ categories: string[]; stores: string[] }>({ categories: [], stores: [] });
   const [offers, setOffers] = useState<Offer[]>([]);
   const [totalOffers, setTotalOffers] = useState(0);
   const [page, setPage] = useState(1);
@@ -241,16 +246,18 @@ export default function App() {
   }, [savedOffers]);
 
   useEffect(() => {
+    if (firebaseUser?.emailVerified) return;
     try {
       localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(alerts));
     } catch {}
-  }, [alerts]);
+  }, [alerts, firebaseUser]);
 
   useEffect(() => {
+    if (firebaseUser?.emailVerified) return;
     try {
       localStorage.setItem(COUPONS_STORAGE_KEY, JSON.stringify(savedCoupons));
     } catch {}
-  }, [savedCoupons]);
+  }, [savedCoupons, firebaseUser]);
 
   useEffect(() => {
     try {
@@ -263,6 +270,10 @@ export default function App() {
 
   const fetchOffers = useCallback(
     async (targetPage: number, append: boolean) => {
+      const requestId = ++feedRequest.current;
+      feedController.current?.abort();
+      const controller = new AbortController();
+      feedController.current = controller;
       if (append) {
         setLoadingMore(true);
       } else {
@@ -280,12 +291,15 @@ export default function App() {
 
       try {
         const res = await fetch(`/api/offers?${params.toString()}`, {
+          signal: controller.signal,
           headers: { Accept: 'application/json' },
         });
         const data = (await res.json()) as OffersResponse;
         if (!res.ok) {
           throw new Error(data.error || `Erro ao consultar ofertas (HTTP ${res.status}).`);
         }
+        if (requestId !== feedRequest.current) return;
+        if (!Array.isArray(data.offers)) throw new Error('Resposta inválida ao consultar ofertas.');
         setOffers((prev) => {
           if (!append) return data.offers;
           const seen = new Set(prev.map((o) => o.id));
@@ -296,19 +310,23 @@ export default function App() {
         setPage(targetPage);
         setGeneratedAt(data.generatedAt);
       } catch (err) {
+        if (controller.signal.aborted || requestId !== feedRequest.current) return;
         setFeedError(
           err instanceof Error ? err.message : 'Não foi possível carregar o feed de ofertas.'
         );
       } finally {
-        setLoadingFeed(false);
-        setLoadingMore(false);
+        if (requestId === feedRequest.current) {
+          setLoadingFeed(false);
+          setLoadingMore(false);
+        }
       }
     },
     [apiSort, submittedQuery, selectedCategory]
   );
 
   useEffect(() => {
-    fetchOffers(1, false);
+    void fetchOffers(1, false);
+    return () => feedController.current?.abort();
   }, [fetchOffers]);
 
   // Scroll to top cleanly when switching main views (mobile & desktop)
@@ -478,6 +496,12 @@ export default function App() {
   // Firebase Auth listener
   useEffect(() => {
     return subscribeAuthState((user) => {
+      const nextUid = user?.emailVerified ? user.uid : null;
+      if (nextUid !== authUid.current) {
+        setAlerts(nextUid ? [] : readLocalList(ALERTS_STORAGE_KEY) as PriceAlert[]);
+        setSavedCoupons(nextUid ? [] : readLocalList(COUPONS_STORAGE_KEY) as SavedCoupon[]);
+        authUid.current = nextUid;
+      }
       setFirebaseUser(user);
     });
   }, []);
@@ -485,13 +509,15 @@ export default function App() {
   // Firestore real-time sync for user-owned alerts & saved coupons
   useEffect(() => {
     if (!firebaseUser || !firebaseUser.emailVerified) return;
+    let active = true;
     const unsubAlerts = subscribeUserAlerts(firebaseUser.uid, (cloudAlerts) => {
-      setAlerts(cloudAlerts);
+      if (active) setAlerts(cloudAlerts);
     });
     const unsubCoupons = subscribeUserCoupons(firebaseUser.uid, (cloudCoupons) => {
-      setSavedCoupons(cloudCoupons);
+      if (active) setSavedCoupons(cloudCoupons);
     });
     return () => {
+      active = false;
       unsubAlerts();
       unsubCoupons();
     };
@@ -500,14 +526,7 @@ export default function App() {
   // Listen for Instagram OAuth 2.0 popup postMessage completion
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      const origin = event.origin;
-      if (
-        origin !== window.location.origin &&
-        !origin.endsWith('.run.app') &&
-        !origin.includes('localhost')
-      ) {
-        return;
-      }
+      if (event.origin !== window.location.origin || event.source !== instagramPopup.current || !instagramPopup.current) return;
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS' && event.data?.provider === 'instagram') {
         const token = typeof event.data.sessionToken === 'string' ? event.data.sessionToken : '';
         if (!token) return;
@@ -517,6 +536,7 @@ export default function App() {
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((data: { user?: { uid: string; displayName: string; email: string; photoUrl: string } } | null) => {
+            if (!data?.user) throw new Error('Sessão do Instagram inválida.');
             if (data?.user) {
               setInstagramUser({
                 uid: data.user.uid,
@@ -550,21 +570,42 @@ export default function App() {
     return () => window.removeEventListener('message', handleMessage);
   }, [showToast]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      const all = { categories: new Set<string>(), stores: new Set<string>() };
+      try {
+        for (let page = 1; page <= 100; page++) {
+          const response = await fetch(`/api/catalog?page=${page}`, { signal: controller.signal });
+          if (!response.ok) throw new Error('Catálogo indisponível');
+          const data = await response.json();
+          for (const field of ['categories', 'stores'] as const) {
+            if (!Array.isArray(data[field])) throw new Error('Catálogo inválido');
+            data[field].filter((value: unknown): value is string => typeof value === 'string').forEach((value: string) => all[field].add(value));
+          }
+          if (!data.hasMore) break;
+        }
+        if (!controller.signal.aborted) setCatalog({ categories: [...all.categories], stores: [...all.stores] });
+      } catch { /* Keep loaded offer metadata as a fallback; do not fabricate catalog items. */ }
+    })();
+    return () => controller.abort();
+  }, []);
+
   const categories = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(catalog.categories);
     for (const o of offers) {
       if (o.category.trim()) set.add(o.category.trim());
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [offers]);
+  }, [offers, catalog.categories]);
 
   const availableStores = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(catalog.stores);
     for (const o of offers) {
       if (o.source.trim()) set.add(o.source.trim());
     }
     return Array.from(set);
-  }, [offers]);
+  }, [offers, catalog.stores]);
 
   const savedIds = useMemo(() => new Set(savedOffers.map((o) => o.id)), [savedOffers]);
 
@@ -645,14 +686,15 @@ export default function App() {
     });
   };
 
-  const copyToClipboard = (text: string, message: string) => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(
-        () => showToast(message),
-        () => showToast(message)
-      );
-    } else {
+  const copyToClipboard = async (text: string, message: string): Promise<boolean> => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
       showToast(message);
+      return true;
+    } catch {
+      showToast('Não foi possível copiar. Selecione o texto e copie manualmente.');
+      return false;
     }
   };
 
@@ -661,39 +703,24 @@ export default function App() {
     copyToClipboard(shareText, 'Link da oferta copiado');
   };
 
-  const handleSaveAlert = (term: string, maxPrice: number | null, store: string) => {
-    if (editingAlertId) {
-      const targetId = editingAlertId;
-      setEditingAlertId(null);
+  const handleSaveAlert = async (term: string, maxPrice: number | null, store: string): Promise<boolean> => {
+    try {
+      const id = editingAlertId || crypto.randomUUID();
       if (firebaseUser?.emailVerified) {
-        updateUserAlertDoc(firebaseUser.uid, targetId, term, maxPrice, store)
-          .then(() => showToast(`Alerta "${term}" atualizado`))
-          .catch(() => showToast('Não foi possível atualizar o alerta na nuvem.'));
-        return;
+        if (editingAlertId) await updateUserAlertDoc(firebaseUser.uid, id, term, maxPrice, store);
+        else await createUserAlertDoc(firebaseUser.uid, id, term, maxPrice, store);
+      } else if (editingAlertId) {
+        setAlerts(previous => previous.map(item => item.id === id ? { ...item, term, maxPrice, store } : item));
+      } else {
+        setAlerts(previous => [{ id, term, maxPrice, store, createdAt: new Date().toISOString() }, ...previous]);
       }
-      setAlerts((prev) =>
-        prev.map((item) => (item.id === targetId ? { ...item, term, maxPrice, store } : item))
-      );
-      showToast(`Alerta "${term}" atualizado`);
-      return;
+      setEditingAlertId(null);
+      showToast(`Alerta salvo para "${term}"`);
+      return true;
+    } catch {
+      showToast('Não foi possível salvar o alerta. Seus campos foram mantidos para tentar novamente.');
+      return false;
     }
-
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    if (firebaseUser?.emailVerified) {
-      createUserAlertDoc(firebaseUser.uid, id, term, maxPrice, store)
-        .then(() => showToast(`Alerta sincronizado na conta para "${term}"`))
-        .catch(() => showToast('Não foi possível salvar o alerta na nuvem.'));
-      return;
-    }
-    const next: PriceAlert = {
-      id,
-      term,
-      maxPrice,
-      store,
-      createdAt: new Date().toISOString(),
-    };
-    setAlerts((prev) => [next, ...prev]);
-    showToast(`Alerta criado para "${term}"`);
   };
 
   const handleRemoveAlert = (id: string) => {
@@ -707,21 +734,17 @@ export default function App() {
     showToast('Alerta removido');
   };
 
-  const handleAddPersonalCoupon = (coupon: Omit<SavedCoupon, 'id' | 'createdAt'>) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    if (firebaseUser?.emailVerified) {
-      createUserCouponDoc(firebaseUser.uid, id, coupon)
-        .then(() => showToast(`Cupom ${coupon.code} sincronizado na conta`))
-        .catch(() => showToast('Não foi possível salvar o cupom na nuvem.'));
-      return;
+  const handleAddPersonalCoupon = async (coupon: Omit<SavedCoupon, 'id' | 'createdAt'>): Promise<boolean> => {
+    const id = crypto.randomUUID();
+    try {
+      if (firebaseUser?.emailVerified) await createUserCouponDoc(firebaseUser.uid, id, coupon);
+      else setSavedCoupons(previous => [{ ...coupon, id, createdAt: new Date().toISOString() }, ...previous]);
+      showToast(`Cupom ${coupon.code} salvo na sua carteira`);
+      return true;
+    } catch {
+      showToast('Não foi possível salvar o cupom. Seus campos foram mantidos.');
+      return false;
     }
-    const next: SavedCoupon = {
-      ...coupon,
-      id,
-      createdAt: new Date().toISOString(),
-    };
-    setSavedCoupons((prev) => [next, ...prev]);
-    showToast(`Cupom ${coupon.code} salvo na sua carteira`);
   };
 
   const handleRemovePersonalCoupon = (id: string) => {
@@ -750,13 +773,13 @@ export default function App() {
         };
         if (!data.configured || !data.url) {
           setAuthError(
-            data.message ||
-              `Configure INSTAGRAM_CLIENT_ID e INSTAGRAM_CLIENT_SECRET e adicione o callback ${data.callbackUrl || '/auth/callback/instagram'} no painel Meta Developers.`
+                          'O login com Instagram ainda não está disponível. Use outro provedor.'
           );
           setAuthLoadingProvider(null);
           return;
         }
         const popup = window.open(data.url, 'radar_instagram_oauth', 'width=560,height=680');
+        instagramPopup.current = popup;
         if (!popup) {
           setAuthError('Permita popups no navegador para concluir o login com Instagram.');
           setAuthLoadingProvider(null);
@@ -783,7 +806,7 @@ export default function App() {
       } else if (code === 'auth/operation-not-allowed') {
         const label = provider === 'facebook' ? 'Facebook' : provider === 'x' ? 'X (Twitter)' : 'Google';
         setAuthError(
-          `Ative o provedor ${label} em Firebase Console -> Authentication -> Sign-in method para liberar este botão.`
+          `O login com ${label} ainda não está disponível. Use outro provedor.`
         );
       } else if (code === 'auth/account-exists-with-different-credential') {
         setAuthError(
@@ -953,7 +976,7 @@ export default function App() {
       window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F7FB] dark:bg-[#091322] text-[#0F1E36] dark:text-[#F3F7FC]">
+    <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 flex flex-col bg-[#F4F7FB] dark:bg-[#091322] text-[#0F1E36] dark:text-[#F3F7FC]">
       {/* Slim Dismissible Top Strip (<= 38px) */}
       {showTopBanner && (
         <div className="bg-[#0B172B] text-white h-[38px] px-4 flex items-center justify-center gap-3 relative text-xs sm:text-sm border-b border-[#1E3552]">
@@ -967,7 +990,7 @@ export default function App() {
             <span className="text-[#C8D7E8] truncate">
               {chromeNotifActive
                 ? 'Notificações do Chrome ativas · Avisamos na hora quando o preço baixar'
-                : 'Ofertas verificadas em tempo real, cupons ativos e alertas direto no Chrome'}
+                : 'Ofertas, cupons e alertas de preço no navegador'}
             </span>
           </a>
           {chromeNotifPermission !== 'unsupported' && (
@@ -1104,11 +1127,11 @@ export default function App() {
 
             <div className="relative z-10 px-6 py-8 sm:px-9 sm:py-11 lg:py-12 max-w-2xl space-y-5">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[#9CC2EC]">
-                <span className="text-[#22C98B]">Ofertas verificadas todos os dias</span>
+                <span className="text-[#22C98B]">Ofertas selecionadas pelo Radar</span>
                 <span aria-hidden="true" className="text-[#4E6B8F]">
                   ·
                 </span>
-                <span>Cupons de desconto ativos</span>
+                <span>Cupons disponíveis nas ofertas</span>
                 <span aria-hidden="true" className="text-[#4E6B8F]">
                   ·
                 </span>
@@ -1120,8 +1143,8 @@ export default function App() {
                   Economize de verdade antes que a oferta acabe.
                 </h1>
                 <p className="text-sm sm:text-[15px] text-[#C8D7E8] leading-relaxed max-w-xl">
-                  O Radar Promo monitora as maiores lojas do Brasil em tempo real para você
-                  aproveitar descontos reais, cupons ativos e alertas no preço certo.
+                  Encontre as ofertas e cupons disponíveis no Radar e acompanhe seus produtos
+                  com alertas de preço no navegador.
                 </p>
               </div>
 
@@ -1203,7 +1226,7 @@ export default function App() {
 
               {/* Dynamic Most Searched Ranking */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#9CB7D6]">
-                <span className="text-[#7B98BA]">Mais buscados:</span>
+                <span className="text-[#7B98BA]">{trendingItems.some(item => item.count > 0) ? 'Mais buscados:' : 'Sugestões de busca:'}</span>
                 {trendingItems.slice(0, 5).map((item, idx) => (
                   <React.Fragment key={item.slug}>
                     {idx > 0 && (
@@ -1235,7 +1258,7 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <h2 className="text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC]">
-                Lojas conectadas ao Radar
+                Lojas no Radar
               </h2>
               {selectedStores.length > 0 && (
                 <button
@@ -1271,6 +1294,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => fetchOffers(1, false)}
+                aria-label="Atualizar ofertas"
                 disabled={loadingFeed}
                 className="h-10 px-3.5 rounded-full border border-[#DCE4F0] dark:border-[#1E3552] bg-white dark:bg-[#102036] hover:border-[#1769E0] dark:hover:border-[#38BDF8] text-xs sm:text-sm font-semibold text-[#0F1E36] dark:text-[#F3F7FC] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E0]"
               >
@@ -1556,7 +1580,7 @@ export default function App() {
                 <div className="bg-white dark:bg-[#102036] border border-[#DCE4F0] dark:border-[#1E3552] rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(15,30,54,0.04)] grid grid-cols-1 md:grid-cols-[1.25fr_0.75fr] items-stretch">
                   <div className="p-6 sm:p-8 flex flex-col justify-between gap-6">
                     <div className="space-y-3">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#058C64] dark:text-[#22C98B]">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#087D5B] dark:text-[#22C98B]">
                         {activeTab === 'saved' ? (
                           <Bookmark className="w-4 h-4 shrink-0" />
                         ) : (
@@ -1693,7 +1717,7 @@ export default function App() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="text-xs font-mono font-semibold text-[#058C64] dark:text-[#22C98B]">
+                  <p className="text-xs font-mono font-semibold text-[#087D5B] dark:text-[#22C98B]">
                     02. Desconto de verdade
                   </p>
                   <h3 className="text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC]">
@@ -1878,7 +1902,7 @@ export default function App() {
                 <div
                   className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
                     chromeNotifActive
-                      ? 'bg-[#058C64]/12 dark:bg-[#22C98B]/15 text-[#058C64] dark:text-[#22C98B]'
+                      ? 'bg-[#058C64]/12 dark:bg-[#22C98B]/15 text-[#087D5B] dark:text-[#22C98B]'
                       : 'bg-[#1769E0]/10 dark:bg-[#38BDF8]/15 text-[#1769E0] dark:text-[#38BDF8]'
                   }`}
                 >
@@ -1896,7 +1920,7 @@ export default function App() {
                     <span
                       className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                         chromeNotifActive
-                          ? 'bg-[#058C64]/12 dark:bg-[#22C98B]/15 text-[#058C64] dark:text-[#22C98B]'
+                          ? 'bg-[#058C64]/12 dark:bg-[#22C98B]/15 text-[#087D5B] dark:text-[#22C98B]'
                           : chromeNotifPermission === 'denied' && embeddedInPreview
                             ? 'bg-[#B45309]/12 dark:bg-[#F6C945]/15 text-[#B45309] dark:text-[#F6C945]'
                             : chromeNotifPermission === 'denied'
@@ -2232,15 +2256,15 @@ export default function App() {
         </div>
 
         <div className="bg-[#F4F7FB] dark:bg-[#091322] border-t border-[#DCE4F0] dark:border-[#1E3552] py-5 px-4 text-center text-xs text-[#4C607A] dark:text-[#9CB1C9]">
-          Radar Promo Brasil · Os preços, estoques e cupons são validados diretamente nas lojas
-          parceiras e podem sofrer alteração sem aviso prévio.
+          Radar Promo Brasil · Preços, estoques e cupons podem mudar. Confirme as condições na loja.
+          Podemos receber comissão pelas compras realizadas por nossos links de afiliados, sem custo adicional para você.
         </div>
       </footer>
 
       {/* Mobile Bottom Navigation (56px, respects 15% mobile sticky cap) */}
       <nav
         aria-label="Navegação inferior"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-white/95 dark:bg-[#102036]/95 backdrop-blur-md border-t border-[#DCE4F0] dark:border-[#1E3552] grid grid-cols-4"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-[calc(3.5rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-[#102036]/95 backdrop-blur-md border-t border-[#DCE4F0] dark:border-[#1E3552] grid grid-cols-4"
       >
         {(
           [

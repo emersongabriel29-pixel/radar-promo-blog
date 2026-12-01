@@ -7,3 +7,8 @@ coverage/
 .env*
 !.env.example
 .radar-runtime/
+
+test-results/
+playwright-report/
+*-debug.log
+vapid-keys.json

@@ -52,17 +52,16 @@ self.addEventListener('notificationclick', (event) => {
   const rawUrl =
     (event.notification && event.notification.data && event.notification.data.url) || '/';
 
-  let targetUrl = '/';
-  if (typeof rawUrl === 'string') {
-    if (rawUrl.startsWith('/') || rawUrl.startsWith('https://') || rawUrl.startsWith('http://')) {
-      targetUrl = rawUrl;
-    }
-  }
+  let targetUrl = self.location.origin + '/';
+  try {
+    const candidate = new URL(rawUrl, self.location.origin);
+    if ((candidate.origin === self.location.origin || candidate.protocol === 'https:') && !candidate.username && !candidate.password) targetUrl = candidate.href;
+  } catch { /* Keep home URL for invalid links. */ }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
-        const sameOrigin = targetUrl.startsWith(self.location.origin);
+        const sameOrigin = new URL(targetUrl).origin === self.location.origin;
         if (!sameOrigin && self.clients.openWindow) {
           return self.clients.openWindow(targetUrl);
         }
@@ -70,6 +69,7 @@ self.addEventListener('notificationclick', (event) => {
 
       for (const client of windowClients) {
         if ('focus' in client) {
+          if (new URL(client.url).href !== targetUrl && 'navigate' in client) return client.navigate(targetUrl).then(updated => updated?.focus());
           return client.focus();
         }
       }

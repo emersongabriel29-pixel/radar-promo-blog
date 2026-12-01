@@ -183,7 +183,7 @@ export async function subscribeChromeWebPush(alerts: PriceAlert[]): Promise<bool
 
     const res = await fetch('/api/push/subscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${subscription.toJSON().keys?.auth || ''}` },
       body: JSON.stringify({
         subscription: subscription.toJSON(),
         alerts: alerts.map((a) => ({
@@ -208,7 +208,7 @@ export async function syncAlertsToPushServer(alerts: PriceAlert[]): Promise<void
     if (!subscription) return;
     await fetch('/api/push/sync-alerts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${subscription.toJSON().keys?.auth || ''}` },
       body: JSON.stringify({
         endpoint: subscription.endpoint,
         alerts: alerts.map((a) => ({
@@ -233,7 +233,7 @@ export async function unsubscribeChromeWebPush(): Promise<void> {
     await subscription.unsubscribe().catch(() => {});
     await fetch('/api/push/unsubscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${subscription.toJSON().keys?.auth || ''}` },
       body: JSON.stringify({ endpoint }),
     }).catch(() => {});
   } catch {
@@ -248,7 +248,7 @@ export async function sendServerTestPush(alertLabel?: string): Promise<boolean> 
     if (!subscription) return false;
     const res = await fetch('/api/push/test', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${subscription.toJSON().keys?.auth || ''}` },
       body: JSON.stringify({
         endpoint: subscription.endpoint,
         alertLabel: alertLabel || '',

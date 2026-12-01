@@ -17,7 +17,7 @@ interface DealCardProps {
   isSaved: boolean;
   matchesAlert: boolean;
   onToggleSave: (offer: Offer) => void;
-  onCopyCoupon: (code: string) => void;
+  onCopyCoupon: (code: string) => Promise<boolean>;
   onShare: (offer: Offer) => void;
   onCreateAlertFromOffer: (offer: Offer) => void;
 }
@@ -38,9 +38,9 @@ export function DealCard({
   const hasDiscount = offer.discountPercent > 0;
   const hasOriginalPrice = offer.originalPrice > offer.currentPrice && offer.originalPrice > 0;
 
-  const handleCopyCoupon = () => {
+  const handleCopyCoupon = async () => {
     if (!offer.couponCode) return;
-    onCopyCoupon(offer.couponCode);
+    if (!(await onCopyCoupon(offer.couponCode))) return;
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
@@ -120,7 +120,7 @@ export function DealCard({
                 </span>
               )}
               {hasDiscount && (
-                <span className="text-xs font-bold text-[#058C64] dark:text-[#22C98B] tabular-nums">
+                <span className="text-xs font-bold text-[#087D5B] dark:text-[#22C98B] tabular-nums">
                   -{offer.discountPercent}% OFF
                 </span>
               )}
@@ -138,7 +138,7 @@ export function DealCard({
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1769E0] dark:text-[#38BDF8] hover:text-[#1152B8] dark:hover:text-[#60A5FA] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:underline"
               >
                 {copied ? (
-                  <Check className="w-3.5 h-3.5 text-[#058C64] dark:text-[#22C98B]" />
+                  <Check className="w-3.5 h-3.5 text-[#087D5B] dark:text-[#22C98B]" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
@@ -178,7 +178,7 @@ export function DealCard({
                 onClick={() => onShare(offer)}
                 title="Copiar link da oferta"
                 aria-label="Copiar link da oferta"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#DCE4F0] dark:border-[#1E3552] bg-white dark:bg-[#102036] text-[#058C64] dark:text-[#22C98B] hover:bg-[#EDF2F9] dark:hover:bg-[#162B47] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E0]"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#DCE4F0] dark:border-[#1E3552] bg-white dark:bg-[#102036] text-[#087D5B] dark:text-[#22C98B] hover:bg-[#EDF2F9] dark:hover:bg-[#162B47] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E0]"
               >
                 <Share2 className="w-4 h-4" />
               </button>

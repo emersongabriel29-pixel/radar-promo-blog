@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import { createRadarFeed, DEFAULT_FEED_URL, FeedError } from './lib/radar-feed.js';
 import express from 'express';
+import { loadVapidKeys } from './lib/vapid-keys.js';
+import { sameSecret, pushOwner, readCookie, allowedRequestOrigin } from './lib/site-security.js';
 import * as webpush from 'web-push';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -192,6 +194,7 @@ function checkIpRateLimit(
   }
   const existing = ipRateBuckets.get(key);
   if (!existing || existing.resetAt <= now) {
+    if (ipRateBuckets.size >= 10000 && !existing) return false;
     ipRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
@@ -273,10 +276,7 @@ const envVapidPublic = (process.env.VAPID_PUBLIC_KEY || '').trim();
 const envVapidPrivate = (process.env.VAPID_PRIVATE_KEY || '').trim();
 const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:contato@radarpromobrasil.com.br').trim();
 
-const activeVapidKeys =
-  envVapidPublic && envVapidPrivate
-    ? { publicKey: envVapidPublic, privateKey: envVapidPrivate, persistedInEnv: true }
-    : { ...webpush.generateVAPIDKeys(), persistedInEnv: false };
+const activeVapidKeys = loadVapidKeys({ publicKey: envVapidPublic, privateKey: envVapidPrivate, directory: SAFE_DATA_DIR, generate: webpush.generateVAPIDKeys });
 
 webpush.setVapidDetails(vapidSubject, activeVapidKeys.publicKey, activeVapidKeys.privateKey);
 
@@ -315,12 +315,6 @@ async function runBackgroundPushCheck(): Promise<void> {
           const dedupeKey = `${rule.id}::${offer.id}`;
           if (sub.notifiedKeys.has(dedupeKey)) continue;
 
-          sub.notifiedKeys.add(dedupeKey);
-          if (sub.notifiedKeys.size > 300) {
-            const first = sub.notifiedKeys.values().next().value;
-            if (first) sub.notifiedKeys.delete(first);
-          }
-
           const couponText = offer.couponCode ? ` · Cupom: ${offer.couponCode}` : '';
           const messagePayload = JSON.stringify({
             title: `Alerta de preço: ${rule.term}`,
@@ -332,6 +326,8 @@ async function runBackgroundPushCheck(): Promise<void> {
 
           try {
             await webpush.sendNotification(sub.subscription, messagePayload);
+            sub.notifiedKeys.add(dedupeKey);
+            if (sub.notifiedKeys.size > 300) sub.notifiedKeys.delete(sub.notifiedKeys.values().next().value!);
             sentForSub += 1;
             scheduleStatePersist();
           } catch (err: unknown) {
@@ -635,16 +631,32 @@ async function createServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Explicit proxy configuration prevents spoofing X-Forwarded-For on direct deployments.
+  app.set('trust proxy', process.env.TRUST_PROXY || false);
   app.use(express.json({ limit: '64kb' }));
 
-  // Iframe-compatible production security headers (no X-Frame-Options to preserve embed compatibility)
+  // Browser policy permits existing Firebase OAuth and fonts without inline scripts.
   app.use((req, res, next) => {
+    const nonce = crypto.randomBytes(18).toString('base64');
+    res.locals.cspNonce = nonce;
+    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'nonce-${nonce}' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://*.cloudfunctions.net; frame-src https://*.firebaseapp.com https://*.web.app https://accounts.google.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (isProd && (req.secure || req.headers['x-forwarded-proto'] === 'https')) {
+    if (isProd && req.secure) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !allowedRequestOrigin(req, process.env.APP_URL)) {
+      return res.status(403).json({ error: 'Origem não autorizada.' });
+    }
+    if (!checkIpRateLimit(req, 'api', 180, 60_000)) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ error: 'Muitas consultas. Aguarde um minuto.' });
     }
     next();
   });
@@ -655,7 +667,6 @@ async function createServer() {
       status: 'ok',
       environment: isProd ? 'production' : 'development',
       uptimeSeconds: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000),
-      pushSubscribersCount: pushSubscribers.size,
       vapidPersistedInEnv: activeVapidKeys.persistedInEnv,
     });
   });
@@ -663,7 +674,6 @@ async function createServer() {
   app.get('/api/offers', async (req, res) => {
     try {
       const payload = await readRadarFeed(req.query);
-      if (payload.page === 1 && req.query.q) recordServerSearchTerm(String(req.query.q));
       res.setHeader('Cache-Control', 'public, max-age=30');
       return res.json(payload);
     } catch (error) {
@@ -671,6 +681,18 @@ async function createServer() {
       res.setHeader('Cache-Control', 'no-store');
       if (failure.retryAfter) res.setHeader('Retry-After', failure.retryAfter);
       return res.status(failure.status).json({ error: failure.message, code: failure.code, offers: [], total: 0, hasMore: false });
+    }
+  });
+
+  app.get('/api/catalog', async (req, res) => {
+    try {
+      const data = await readRadarFeed({ page: req.query.page, limit: 60, catalog: '1' });
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      return res.json({ source: data.source, generatedAt: data.generatedAt, categories: data.categories, stores: data.stores, page: data.page, hasMore: data.hasMore });
+    } catch (error) {
+      const failure = error instanceof FeedError ? error : new FeedError('Catálogo indisponível.');
+      if (failure.retryAfter) res.setHeader('Retry-After', failure.retryAfter);
+      return res.status(failure.status).json({ error: failure.message, code: failure.code });
     }
   });
 
@@ -704,7 +726,7 @@ async function createServer() {
     return res.json(getRankedTrendingSearches());
   });
 
-  app.get('/api/auth/instagram/url', (_req, res) => {
+  app.get('/api/auth/instagram/url', (req, res) => {
     pruneExpiredOAuthMaps();
     const clientId = (process.env.INSTAGRAM_CLIENT_ID || '').trim();
     const clientSecret = (process.env.INSTAGRAM_CLIENT_SECRET || '').trim();
@@ -719,7 +741,10 @@ async function createServer() {
       });
     }
 
+    if (!checkIpRateLimit(req, 'oauth', 10, 60_000)) return res.status(429).json({ error: 'Aguarde antes de tentar entrar novamente.' });
     const state = crypto.randomBytes(24).toString('hex');
+    if (instagramOAuthStates.size >= 1000) return res.status(503).json({ error: 'Login temporariamente indisponível.' });
+    res.cookie('radar_ig_state', state, { httpOnly: true, sameSite: 'lax', secure: new URL(callbackUrl).protocol === 'https:', maxAge: 600_000, path: '/auth/callback/instagram' });
     instagramOAuthStates.set(state, Date.now() + 10 * 60 * 1000);
 
     const params = new URLSearchParams({
@@ -749,9 +774,9 @@ async function createServer() {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.send(`<!doctype html><html lang="pt-BR"><body style="font-family:sans-serif;padding:24px;background:#091322;color:#f3f7fc;">
         <p>${statusMessage}</p>
-        <script>
+        <script nonce="${res.locals.cspNonce}">
           if (window.opener) {
-            window.opener.postMessage(${safeJson}, '*');
+            window.opener.postMessage(${safeJson}, ${JSON.stringify(new URL(callbackUrl).origin)});
             window.close();
           } else {
             window.location.href = '/';
@@ -760,7 +785,7 @@ async function createServer() {
       </body></html>`);
     };
 
-    if (!code || !state || !instagramOAuthStates.has(state) || !clientId || !clientSecret) {
+    if (!code || !state || !instagramOAuthStates.has(state) || !sameSecret(readCookie(req.headers.cookie, 'radar_ig_state'), state) || !clientId || !clientSecret) {
       return sendPopupPayload(
         { type: 'OAUTH_AUTH_ERROR', provider: 'instagram', error: 'Sessão OAuth inválida ou expirada.' },
         'Não foi possível concluir a autenticação com Instagram.'
@@ -768,6 +793,7 @@ async function createServer() {
     }
 
     instagramOAuthStates.delete(state);
+    res.clearCookie('radar_ig_state', { httpOnly: true, sameSite: 'lax', secure: new URL(callbackUrl).protocol === 'https:', path: '/auth/callback/instagram' });
 
     try {
       const tokenBody = new URLSearchParams({
@@ -782,6 +808,7 @@ async function createServer() {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: tokenBody.toString(),
+        signal: AbortSignal.timeout(15000),
       });
       const tokenJson = (await tokenRes.json()) as { access_token?: string; user_id?: string | number };
 
@@ -793,13 +820,16 @@ async function createServer() {
       }
 
       const profileRes = await fetch(
-        `https://graph.instagram.com/me?fields=id,username&access_token=${encodeURIComponent(tokenJson.access_token)}`
+        'https://graph.instagram.com/me?fields=id,username',
+        { headers: { Authorization: `Bearer ${tokenJson.access_token}` }, signal: AbortSignal.timeout(15000) }
       );
       const profileJson = (await profileRes.json()) as { id?: string; username?: string };
+      if (!profileRes.ok || !profileJson.id || !profileJson.username) throw new Error('PROFILE_UNAVAILABLE');
       const username = typeof profileJson.username === 'string' && profileJson.username ? profileJson.username : 'usuario_instagram';
       const uid = `ig_${String(profileJson.id || tokenJson.user_id || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
       const sessionToken = crypto.randomBytes(32).toString('hex');
+      if (instagramSessions.size >= 1000) return sendPopupPayload({ type: 'OAUTH_AUTH_ERROR', provider: 'instagram', error: 'Login temporariamente indisponível.' }, 'Tente novamente mais tarde.');
       instagramSessions.set(sessionToken, {
         uid,
         displayName: `@${username}`,
@@ -820,6 +850,7 @@ async function createServer() {
   });
 
   app.get('/api/auth/instagram/me', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     pruneExpiredOAuthMaps();
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -867,10 +898,13 @@ async function createServer() {
       return res.status(400).json({ error: 'Inscrição Web Push inválida ou endpoint não permitido.' });
     }
     const alerts = sanitizePushAlerts(req.body?.alerts);
+    const registered = pushSubscribers.get(subscription.endpoint);
+    if (registered && (!pushOwner(registered.subscription, req.headers.authorization) || !sameSecret(registered.subscription.keys.p256dh, subscription.keys.p256dh))) {
+      return res.status(403).json({ error: 'Inscrição de push não autorizada.' });
+    }
 
     if (!pushSubscribers.has(subscription.endpoint) && pushSubscribers.size >= 500) {
-      const oldestKey = pushSubscribers.keys().next().value;
-      if (oldestKey) pushSubscribers.delete(oldestKey);
+      return res.status(503).json({ error: 'Capacidade de notificações atingida. Tente novamente mais tarde.' });
     }
 
     const existing = pushSubscribers.get(subscription.endpoint);
@@ -898,6 +932,7 @@ async function createServer() {
     if (!existing) {
       return res.status(404).json({ error: 'Inscrição de push não encontrada no servidor.' });
     }
+    if (!pushOwner(existing.subscription, req.headers.authorization)) return res.status(403).json({ error: 'Inscrição de push não autorizada.' });
     existing.alerts = sanitizePushAlerts(req.body?.alerts);
     existing.updatedAt = Date.now();
     scheduleStatePersist();
@@ -910,6 +945,8 @@ async function createServer() {
     }
     const endpoint = req.body?.endpoint;
     if (isAllowedPushEndpoint(endpoint)) {
+      const existing = pushSubscribers.get(endpoint);
+      if (existing && !pushOwner(existing.subscription, req.headers.authorization)) return res.status(403).json({ error: 'Inscrição de push não autorizada.' });
       pushSubscribers.delete(endpoint);
       scheduleStatePersist();
     }
@@ -928,6 +965,7 @@ async function createServer() {
     if (!subscriber) {
       return res.status(404).json({ error: 'Ative as notificações no Chrome novamente para testar.' });
     }
+    if (!pushOwner(subscriber.subscription, req.headers.authorization)) return res.status(403).json({ error: 'Inscrição de push não autorizada.' });
     const now = Date.now();
     if (now - subscriber.lastTestAt < 4000) {
       return res.status(429).json({ error: 'Aguarde alguns segundos antes de enviar outro teste.' });
@@ -965,8 +1003,18 @@ async function createServer() {
     }
   });
 
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
+  app.use((error: { status?: number; type?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status = error.status === 413 ? 413 : error.status === 400 ? 400 : 500;
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(status).json({ error: status === 413 ? 'Requisição muito grande.' : status === 400 ? 'JSON inválido.' : 'Não foi possível concluir a requisição.' });
+  });
+
+  let pushCheckInFlight = false;
   const pushInterval = setInterval(() => {
-    void runBackgroundPushCheck();
+    if (pushCheckInFlight) return;
+    pushCheckInFlight = true;
+    void runBackgroundPushCheck().finally(() => { pushCheckInFlight = false; });
   }, 180_000);
   pushInterval.unref();
 
@@ -997,6 +1045,7 @@ async function createServer() {
         },
       })
     );
+    app.get(/\.[a-z0-9]+$/i, (_req, res) => res.status(404).type('text/plain').send('Arquivo não encontrado.'));
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));

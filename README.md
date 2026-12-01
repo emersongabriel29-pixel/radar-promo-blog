@@ -15,3 +15,5 @@
 Este repositório contém a interface para visitantes. O sistema administrativo continua no [Radar Promo Brasil](https://github.com/emersongabriel29-pixel/radar-promo-brasil).
 
 Instalação e estado da conexão: [integração com o Radar](docs/INTEGRACAO-RADAR.md). Use Node.js 24 e npm/package-lock.json. A integração de leitura foi testada localmente; domínio público, login social, push e homologação de segurança ainda estão pendentes.
+
+Auditoria e correções de 01/12/2026: [relatório de 25 áreas](docs/AUDITORIA-SITE-2026-12-01.md). Consulte o relatório antes de publicar; ele separa testes locais de homologações reais pendentes.

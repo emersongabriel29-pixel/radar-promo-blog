@@ -56,3 +56,24 @@ test('timeout e falha de conexão preservam erro explícito', async () => {
 test('recusa credenciais e parâmetros na configuração do feed', () => {
   for (const url of ['http://example.org', 'https://user:secret@example.org', 'https://example.org?token=secret']) assert.throws(() => createRadarFeed({ url }));
 });
+
+test('catálogo inclui categorias sem depender da página de ofertas', async () => {
+ let request;
+ const read = createRadarFeed({ fetchImpl: async url => { request = new URL(url);return Response.json({categories:['Fora da página'],stores:['Loja'],hasMore:false}); } });
+ const data = await read({catalog:'1'});assert.equal(request.searchParams.get('catalog'),'1');assert.deepEqual(data.categories,['Fora da página']);
+});
+
+test('Retry-After em formato de data também é respeitado', async () => {
+ const time=Date.parse('2026-12-01T13:00:00Z');
+ const read=createRadarFeed({now:()=>time,fetchImpl:async()=>new Response('',{status:503,headers:{'retry-after':'Tue, 01 Dec 2026 13:01:00 GMT'}})});
+ await assert.rejects(read(),{status:503,retryAfter:'60'});
+});
+
+test('limite de consultas simultâneas evita crescimento ilimitado', async () => {
+ const releases=[];
+ const read=createRadarFeed({fetchImpl:()=>new Promise(resolve=>releases.push(resolve))});
+ const calls=Array.from({length:32},(_,index)=>read({q:`query-${index}`}));
+ await assert.rejects(read({q:'overflow'}),{status:503,code:'FEED_CAPACITY'});
+ for(const release of releases) release(Response.json(fixture));
+ await Promise.all(calls);
+});

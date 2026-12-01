@@ -5,3 +5,7 @@ dist
 .env.*
 .radar-runtime
 upload
+test-results
+playwright-report
+**/vapid-keys.json
+*-debug.log

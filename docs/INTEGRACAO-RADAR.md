@@ -38,3 +38,8 @@ Firebase Auth/Firestore existentes foram preservados. Login social, alertas pess
 Integração de leitura testada localmente; lançamento público pendente. Hatchable principal permanece na v674, com documentação desta tarefa espelhada como rascunho privado, sem deploy do painel. Alterações válidas do painel não foram substituídas. Os espelhos anteriores de INDICE.md e CONTROLE-DE-MUDANCAS.md divergem do GitHub; foram preservados, acrescentando somente as referências desta tarefa. O documento novo é espelhado integralmente. Não há sincronização bidirecional automática confirmada.
 
 Rollback do site: reverter o commit desta integração, mantendo o commit de importação c43941b. Não há migração de banco ou alteração de segredo para reverter. Os commits definitivos são identificados no histórico dos dois repositórios.
+
+
+## Auditoria posterior de 01/12/2026
+
+O estado atualizado, correções, testes e bloqueadores estão em [AUDITORIA-SITE-2026-12-01.md](./AUDITORIA-SITE-2026-12-01.md). As oito vulnerabilidades registradas acima são a evidência histórica anterior; a auditoria posterior corrigiu as dependências e encontrou zero vulnerabilidades conhecidas. Testes: 20 de código/API, 18 de navegador e cinco de regras Firestore em emulador. A integração não depende só da página carregada para listar o catálogo; o filtro multiloja ainda atua nos resultados carregados e informa essa limitação. Deploy não realizado.

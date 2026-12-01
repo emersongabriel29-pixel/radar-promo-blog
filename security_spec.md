@@ -1,9 +1,9 @@
 # Security Specification — Radar Promo Brasil
 
 ## 1. Data Invariants
-1. **User Isolation (PII Protection):** `/users/{userId}` contains email and profile metadata and is strictly readable and writable only by `request.auth.uid == userId` with a verified email token.
+1. **User Isolation (PII Protection):** `/users/{userId}` contains email and profile metadata and is readable/deletable only by `request.auth.uid == userId`; create/update additionally require a verified email token.
 2. **Master Gate Parent Sync:** Subcollections `/users/{userId}/alerts/{alertId}` and `/users/{userId}/coupons/{couponId}` require the parent `/users/{userId}` document to exist on create/update and strictly require `resource.data.userId == request.auth.uid`.
-3. **Immutable Ownership & Timestamps:** `uid`, `userId`, `slug`, `term`, `isPublic`, and `createdAt` can never be mutated after document creation. `createdAt` and `updatedAt` must strictly equal `request.time`.
+3. **Immutable Ownership & Timestamps:** `uid`, `userId`, `slug`, `isPublic`, and `createdAt` are immutable in their respective collections. Search trend `term` is immutable; alert `term` may be edited by its owner. `createdAt` equals `request.time` on create and is preserved on updates; documents with `updatedAt` require it to equal `request.time` on writes.
 4. **Public Trending Counter Integrity:** `/searchTrends/{termSlug}` is publicly readable only when `resource.data.isPublic == true && resource.data.count >= 1`. Authenticated verified users may create a trend only with `count == 1` and may update a trend only by incrementing `count` by exactly `+1` and updating `updatedAt`.
 5. **Path ID & Payload Bounds:** Every document ID matches `^[a-zA-Z0-9_\-]+$` (<= 128 chars), every string enforces explicit `.size()` bounds, and every create/update enforces strict key allowlists (`hasAll` + `hasOnly` / `affectedKeys().hasOnly`).
 
@@ -20,3 +20,10 @@
 10. **Trend Hijack Attack:** User A updates `/searchTrends/ps5` changing `term: "spam"` -> DENIED.
 11. **Trend Deletion Attack:** User A attempts `delete(/searchTrends/ps5)` -> DENIED.
 12. **Blanket User Listing:** User A attempts `list(/users)` -> DENIED.
+
+
+## Executable verification — 2026-12-01
+
+`firestore.rules.test.ts` contains the original exported attack vectors, not a runnable test harness. The executable local emulator suite is `tests/firestore.rules.emulator.mjs`, launched with the demo-only `firebase.audit.json`. Five tests exercise both successful operations and denied cross-user, malformed, orphaned, timestamp, ownership and counter mutations. Passing these tests does not establish that the same rules are deployed to production.
+
+See [public-site audit](docs/AUDITORIA-SITE-2026-12-01.md) for HTTP/OAuth/push hardening, browser checks and outstanding launch validation.

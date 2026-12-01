@@ -13,13 +13,14 @@
     <title>Radar Promo Brasil — Ofertas, Cupons e Alertas de Preço</title>
     <meta
       name="description"
-      content="Acompanhe ofertas verificadas em tempo real, cupons de desconto ativos e alertas de preço nas maiores lojas do Brasil."
+      content="Consulte as ofertas e cupons disponíveis no Radar Promo Brasil e crie alertas de preço para acompanhar seus produtos."
     />
     <meta property="og:title" content="Radar Promo Brasil — Ofertas, Cupons e Alertas de Preço" />
     <meta
       property="og:description"
-      content="Acompanhe ofertas verificadas em tempo real, cupons de desconto ativos e alertas de preço nas maiores lojas do Brasil."
+      content="Consulte as ofertas e cupons disponíveis no Radar Promo Brasil e crie alertas de preço para acompanhar seus produtos."
     />
+    <meta property="og:image" content="/pwa-512x512.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,22 +29,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var stored = localStorage.getItem('radar_promo_theme');
-          var theme = stored || 'light';
-          if (theme === 'system') {
-            theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-          }
-          if (theme === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="bg-[#F4F7FB] text-[#0F1E36] dark:bg-[#091322] dark:text-[#F3F7FC] antialiased">
     <div id="root"></div>

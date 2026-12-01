@@ -90,9 +90,9 @@ interface CouponsPageProps {
   loading: boolean;
   lastSync: string;
   onRefresh: () => void;
-  onCopyCode: (code: string) => void;
+  onCopyCode: (code: string) => Promise<boolean>;
   onToggleSaveOffer: (offer: Offer) => void;
-  onAddPersonalCoupon: (coupon: Omit<SavedCoupon, 'id' | 'createdAt'>) => void;
+  onAddPersonalCoupon: (coupon: Omit<SavedCoupon, 'id' | 'createdAt'>) => Promise<boolean>;
   onRemovePersonalCoupon: (id: string) => void;
   onCreateCouponAlert: (store?: string) => void;
 }
@@ -112,6 +112,7 @@ export function CouponsPage({
 }: CouponsPageProps) {
   const [query, setQuery] = useState('');
   const [selectedStore, setSelectedStore] = useState<string>('ALL');
+  const [savingCoupon, setSavingCoupon] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -156,15 +157,16 @@ export function CouponsPage({
     });
   }, [savedCoupons, query, selectedStore]);
 
-  const handleCopy = (key: string, code: string) => {
-    onCopyCode(code);
+  const handleCopy = async (key: string, code: string) => {
+    if (!(await onCopyCode(code))) return;
     setCopiedKey(key);
     window.setTimeout(() => {
       setCopiedKey((current) => (current === key ? null : current));
     }, 1800);
   };
 
-  const handleAddSubmit = (e: React.FormEvent) => {
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    if (savingCoupon) { e.preventDefault(); return; }
     e.preventDefault();
     const cleanedCode = draftCode.trim().toUpperCase().replace(/\s+/g, '');
     if (!cleanedCode) {
@@ -177,12 +179,15 @@ export function CouponsPage({
       return;
     }
 
-    onAddPersonalCoupon({
+    setSavingCoupon(true);
+    const saved = await onAddPersonalCoupon({
       code: cleanedCode,
       store: draftStore.trim() || 'Outra loja',
       description: draftDescription.trim() || 'Cupom salvo na minha carteira pessoal',
       url: cleanedUrl,
     });
+    setSavingCoupon(false);
+    if (!saved) return;
     setDraftCode('');
     setDraftDescription('');
     setDraftUrl('');
@@ -198,7 +203,7 @@ export function CouponsPage({
       <div className="bg-white dark:bg-[#102036] border border-[#DCE4F0] dark:border-[#1E3552] rounded-2xl p-6 sm:p-7 space-y-5 shadow-[0_1px_3px_rgba(15,30,54,0.04)]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#058C64] dark:text-[#22C98B]">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#087D5B] dark:text-[#22C98B]">
               <Ticket className="w-4 h-4" />
               <span>Central de Cupons · Radar Promo Brasil</span>
             </div>
@@ -206,10 +211,10 @@ export function CouponsPage({
               id="coupons-page-heading"
               className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-[#F3F7FC] tracking-tight"
             >
-              Cupons de desconto verificados
+              Cupons de desconto
             </h1>
             <p className="text-sm text-[#4C607A] dark:text-[#9CB1C9] max-w-2xl leading-relaxed">
-              Copie códigos ativos do feed oficial do Radar Promo, guarde seus próprios cupons e
+              Copie os códigos informados nas ofertas do Radar, guarde seus próprios cupons e
               acesse diretamente as centrais oficiais de cada loja.
             </p>
           </div>
@@ -290,7 +295,7 @@ export function CouponsPage({
         <div className="pt-3 border-t border-[#DCE4F0] dark:border-[#1E3552] flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#4C607A] dark:text-[#9CB1C9]">
           <span>
             Cupons ativos no feed:{' '}
-            <strong className="font-mono text-[#058C64] dark:text-[#22C98B] tabular-nums">
+            <strong className="font-mono text-[#087D5B] dark:text-[#22C98B] tabular-nums">
               {feedCouponOffers.length}
             </strong>
           </span>
@@ -429,7 +434,7 @@ export function CouponsPage({
               Cancelar
             </button>
             <button
-              type="submit"
+              type="submit" disabled={savingCoupon}
               className="h-9 px-5 rounded-full bg-[#058C64] hover:bg-[#047452] text-white text-xs font-bold cursor-pointer"
             >
               Guardar cupom
@@ -445,7 +450,7 @@ export function CouponsPage({
             Cupons ativos no feed ao vivo
           </h2>
           {filteredFeedCoupons.length > 0 && (
-            <span className="text-xs font-mono text-[#058C64] dark:text-[#22C98B] tabular-nums">
+            <span className="text-xs font-mono text-[#087D5B] dark:text-[#22C98B] tabular-nums">
               {filteredFeedCoupons.length} disponíveis
             </span>
           )}
@@ -475,7 +480,7 @@ export function CouponsPage({
                         </span>
                       </div>
                       {offer.discountPercent > 0 && (
-                        <span className="text-xs font-mono font-bold text-[#058C64] dark:text-[#22C98B] tabular-nums">
+                        <span className="text-xs font-mono font-bold text-[#087D5B] dark:text-[#22C98B] tabular-nums">
                           -{Math.round(offer.discountPercent)}% OFF
                         </span>
                       )}
@@ -501,7 +506,7 @@ export function CouponsPage({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[#058C64] dark:border-[#22C98B] bg-[#ECFDF5] dark:bg-[#0D2E25]">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Ticket className="w-4 h-4 text-[#058C64] dark:text-[#22C98B] shrink-0" />
+                        <Ticket className="w-4 h-4 text-[#087D5B] dark:text-[#22C98B] shrink-0" />
                         <span className="font-mono text-sm font-bold tracking-wider text-[#065F46] dark:text-[#6EE7B7] truncate">
                           {offer.couponCode}
                         </span>
@@ -559,7 +564,7 @@ export function CouponsPage({
         ) : (
           <div className="bg-white dark:bg-[#102036] border border-[#DCE4F0] dark:border-[#1E3552] rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-[0_1px_3px_rgba(15,30,54,0.04)]">
             <div className="space-y-1.5 max-w-xl">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#058C64] dark:text-[#22C98B]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#087D5B] dark:text-[#22C98B]">
                 <ShieldCheck className="w-4 h-4" />
                 <span>Sem cupons fictícios · Verificação em tempo real</span>
               </div>
@@ -715,7 +720,7 @@ export function CouponsPage({
                       <h3 className="text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC] truncate">
                         {hub.storeName}
                       </h3>
-                      <p className="text-[11px] font-mono text-[#058C64] dark:text-[#22C98B] tabular-nums">
+                      <p className="text-[11px] font-mono text-[#087D5B] dark:text-[#22C98B] tabular-nums">
                         {liveCount} {liveCount === 1 ? 'cupom no feed' : 'cupons no feed'}
                       </p>
                     </div>

@@ -1,3 +1,5 @@
+import { parseBrazilianPrice } from '../lib/price';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -67,6 +69,7 @@ export function StoreFilterSidebar({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          aria-describedby="store-filter-scope"
           placeholder="Buscar loja..."
           aria-label="Buscar loja no filtro"
           className="w-full h-10 pl-3.5 pr-9 rounded-full border border-[#DCE4F0] dark:border-[#1E3552] bg-[#F4F7FB] dark:bg-[#091322] text-sm text-[#0F1E36] dark:text-[#F3F7FC] placeholder:text-[#4C607A] dark:placeholder:text-[#9CB1C9] focus:outline-none focus:border-[#1769E0] dark:focus:border-[#38BDF8]"
@@ -109,6 +112,7 @@ export function StoreFilterSidebar({
           {expanded ? 'Mostrar menos' : `Ver todas (${stores.length})`}
         </button>
       )}
+      <p id="store-filter-scope" className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">O filtro de loja considera as ofertas já carregadas. Carregue mais resultados para ampliar a seleção.</p>
     </div>
   );
 }
@@ -199,7 +203,7 @@ export function PriceAlertsSidebar({
             <BellRing
               className={`w-4 h-4 shrink-0 ${
                 chromeActive
-                  ? 'text-[#058C64] dark:text-[#22C98B]'
+                  ? 'text-[#087D5B] dark:text-[#22C98B]'
                   : 'text-[#1769E0] dark:text-[#38BDF8]'
               }`}
             />
@@ -234,7 +238,7 @@ export function PriceAlertsSidebar({
               onClick={onToggleChromeNotif}
               className={`h-8 px-3 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 chromeActive
-                  ? 'border border-[#058C64]/35 dark:border-[#22C98B]/40 text-[#058C64] dark:text-[#22C98B] hover:bg-[#058C64]/10'
+                  ? 'border border-[#058C64]/35 dark:border-[#22C98B]/40 text-[#087D5B] dark:text-[#22C98B] hover:bg-[#058C64]/10'
                   : 'bg-[#0F1E36] dark:bg-[#F3F7FC] text-white dark:text-[#091322] hover:opacity-90'
               }`}
             >
@@ -345,7 +349,7 @@ interface CreateAlertModalProps {
   chromeNotifActive?: boolean;
   onEnableChromeNotif?: () => void;
   onClose: () => void;
-  onSave: (term: string, maxPrice: number | null, store: string) => void;
+  onSave: (term: string, maxPrice: number | null, store: string) => Promise<boolean>;
 }
 
 export function CreateAlertModal({
@@ -362,48 +366,32 @@ export function CreateAlertModal({
   const [term, setTerm] = useState(initialTerm);
   const [price, setPrice] = useState(initialPrice);
   const [store, setStore] = useState(initialStore);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   React.useEffect(() => {
     if (open) {
+      setError(null);
       setTerm(initialTerm);
       setPrice(initialPrice);
       setStore(initialStore);
     }
   }, [open, initialTerm, initialPrice, initialStore]);
 
-  React.useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialogFocus(open, onClose);
 
   if (!open) return null;
 
-  const parseBrazilianPrice = (raw: string): number | null => {
-    const cleaned = raw.replace(/[^\d.,]/g, '').trim();
-    if (!cleaned) return null;
-    let normalized = cleaned;
-    if (cleaned.includes(',')) {
-      normalized = cleaned.replace(/\./g, '').replace(',', '.');
-    } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-      normalized = cleaned.replace(/\./g, '');
-    }
-    const parsed = Number.parseFloat(normalized);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const cleanedTerm = term.trim();
     if (!cleanedTerm) return;
     const parsedPrice = parseBrazilianPrice(price);
-    onSave(cleanedTerm, parsedPrice, store.trim());
-    onClose();
+    if (price.trim() && parsedPrice === null) { setError('Informe um preço válido entre R$ 0,01 e R$ 1.000.000,00.'); return; }
+    setError(null); setSaving(true);
+    try { if (await onSave(cleanedTerm, parsedPrice, store.trim())) onClose(); }
+    finally { setSaving(false); }
   };
 
   const quickTermSuggestions = ['PlayStation 5', 'Air Fryer', 'iPhone', 'Smart TV 4K'];
@@ -411,6 +399,8 @@ export function CreateAlertModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#091322]/70 backdrop-blur-xs p-0 sm:p-4"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-alert-title"
@@ -502,6 +492,9 @@ export function CreateAlertModal({
                   R$
                 </span>
                 <input
+                  maxLength={18}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? "alert-form-error" : undefined}
                   id="alert-price"
                   type="text"
                   inputMode="decimal"
@@ -554,6 +547,7 @@ export function CreateAlertModal({
             )}
           </div>
 
+          {error && <p role="alert" id="alert-form-error" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
@@ -564,9 +558,10 @@ export function CreateAlertModal({
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="h-10 px-6 rounded-full bg-[#1769E0] hover:bg-[#1152B8] text-white text-sm font-bold transition-colors cursor-pointer"
             >
-              {mode === 'edit' ? 'Salvar alterações' : 'Salvar alerta'}
+              {saving ? 'Salvando...' : mode === 'edit' ? 'Salvar alterações' : 'Salvar alerta'}
             </button>
           </div>
         </form>
