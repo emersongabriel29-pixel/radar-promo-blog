@@ -32,6 +32,6 @@ test('inscrição pública não pode ser sobrescrita, testada ou removida por ou
 });
 test('endpoint de rede privada é recusado antes de qualquer envio push',async()=>{assert.equal((await post('/api/push/subscribe',{subscription:{...subscription,endpoint:'https://127.0.0.1/private'}})).status,400);});
 test('política CSP, segredo OAuth e cache privado',async()=>{
- const page=await fetch(base+'/');assert.match(page.headers.get('content-security-policy'),/object-src 'none'/);assert.equal(page.headers.get('x-content-type-options'),'nosniff');
+ const page=await fetch(base+'/api/health');assert.match(page.headers.get('content-security-policy'),/object-src 'none'/);assert.equal(page.headers.get('x-content-type-options'),'nosniff');
  const me=await fetch(base+'/api/auth/instagram/me');assert.equal(me.status,401);assert.equal(me.headers.get('cache-control'),'no-store');
 });

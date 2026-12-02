@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createRadarFeed, DEFAULT_FEED_URL, FeedError } from './lib/radar-feed.js';
 import express from 'express';
+import { legalPage } from './lib/legal-pages.js';
 import { loadVapidKeys } from './lib/vapid-keys.js';
 import { sameSecret, pushOwner, readCookie, allowedRequestOrigin } from './lib/site-security.js';
 import * as webpush from 'web-push';
@@ -659,6 +660,13 @@ async function createServer() {
       return res.status(429).json({ error: 'Muitas consultas. Aguarde um minuto.' });
     }
     next();
+  });
+
+  app.get(['/privacidade', '/termos'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const html=legalPage(req.path==='/privacidade'?'privacy':'terms',process.env);
+    if(!html)return res.status(503).type('text/plain').send('As informações de contato do responsável ainda estão sendo configuradas.');
+    return res.type('html').send(html);
   });
 
   app.get('/api/health', (_req, res) => {

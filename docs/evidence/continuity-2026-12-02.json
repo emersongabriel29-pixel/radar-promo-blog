@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-02",
+  "siteBaseline": "3b07aa8d48e51f044a9ff17c652ed95f3ae3f8c0",
+  "radarBaseline": "4fe2b8a25c60848e5e1b209dab690adc0b45ae12",
+  "site": {
+    "unitPassed": 27,
+    "browserPassed": 21,
+    "typescript": "passed",
+    "build": "passed",
+    "npmAuditVulnerabilities": 0,
+    "deployed": false
+  },
+  "radar": {
+    "unitPassed": 261,
+    "browserPassed": 3,
+    "sourceChecks": 215,
+    "npmAuditVulnerabilities": 0
+  },
+  "supabaseFeed": {
+    "liveVersion": 3,
+    "candidateVersion": 4,
+    "candidateSqlTests": 7,
+    "deploy": "rejected_by_auto_review_explicit_approval_required",
+    "writesToProductionData": false
+  },
+  "priceProbe": {
+    "provider": "LOMADEE",
+    "readOnly": true,
+    "productsReturned": 50,
+    "matched": true,
+    "priceConfirmed": true,
+    "historyWritten": false,
+    "messagesSent": false
+  },
+  "contactsConfigured": false,
+  "renderConnected": false,
+  "hatchableLiveVersion": 674,
+  "legalPages": "prepared; missing real owner/contact",
+  "launchCheck": "failed_expected_missing_configuration"
+}

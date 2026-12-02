@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRadarFeed, DEFAULT_FEED_URL } from '../lib/radar-feed.js';
 
-const fixture = { offers: [{ id: 'contract-fixture', currentPrice: '20.50', affiliateUrl: 'https://example.org/item?subid=a%2Fb&x=1', imageUrl: 'javascript:alert(1)' }], total: 1, hasMore: false };
+const fixture = { offers: [{ id: 'contract-fixture', currentPrice: '2050', affiliateUrl: 'https://example.org/item?subid=a%2Fb&x=1', imageUrl: 'javascript:alert(1)' }], total: 1, hasMore: false };
 const response = payload => Response.json(payload);
 
 test('preserva links e SubIDs byte a byte, normaliza preços e bloqueia URLs inseguras', async () => {
@@ -76,4 +76,22 @@ test('limite de consultas simultâneas evita crescimento ilimitado', async () =>
  await assert.rejects(read({q:'overflow'}),{status:503,code:'FEED_CAPACITY'});
  for(const release of releases) release(Response.json(fixture));
  await Promise.all(calls);
+});
+
+test('centavos legados e explícitos viram reais exatamente uma vez', async () => {
+ for(const metadata of [{},{priceUnit:'BRL_CENTS',currency:'BRL'}]) {
+  const read=createRadarFeed({fetchImpl:async()=>Response.json({...fixture,...metadata,offers:[{...fixture.offers[0],currentPrice:19990,originalPrice:24990}]})});
+  const data=await read();assert.equal(data.offers[0].currentPrice,199.9);assert.equal(data.offers[0].originalPrice,249.9);assert.equal(data.priceUnit,'BRL');
+ }
+ const read=createRadarFeed({fetchImpl:async()=>Response.json({...fixture,priceUnit:'BRL',offers:[{...fixture.offers[0],currentPrice:199.9}]})});assert.equal((await read()).offers[0].currentPrice,199.9);
+});
+test('unidade monetária desconhecida não gera preço inventado',async()=>{
+ const read=createRadarFeed({fetchImpl:async()=>Response.json({...fixture,priceUnit:'USD'})});await assert.rejects(read(),{code:'INVALID_PRICE_UNIT'});
+});
+test('lojas são passadas ao backend junto com termo, categoria e paginação',async()=>{
+ let url;
+ const read=createRadarFeed({fetchImpl:async value=>{url=new URL(value);return Response.json(fixture);}});
+ await read({store:['Shopee','Amazon'],q:'fone',category:'Tecnologia',page:3});
+ assert.deepEqual(url.searchParams.getAll('store'),['Amazon','Shopee']);assert.equal(url.searchParams.get('q'),'fone');assert.equal(url.searchParams.get('page'),'3');
+ await assert.rejects(read({store:'a'.repeat(81)}),{status:400});
 });

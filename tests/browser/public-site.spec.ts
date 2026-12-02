@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const axePath = require.resolve('axe-core/axe.min.js');
 const offer = { id: 'browser-fixture', title: 'Produto de teste de contrato', source: 'Amazon', category: 'Tecnologia', currentPrice: 99.9, originalPrice: 129.9, discountPercent: 23, couponCode: 'CONTRATO', imageUrl: '', affiliateUrl: 'https://example.org/item?subid=a%2Fb', createdAt: null };
-const feed = (offers = [offer]) => ({ source: 'Radar Promo Brasil', generatedAt: '2026-12-01T13:00:00Z', offers, total: offers.length, hasMore: false, page: 1 });
+const feed = (offers = [offer]) => ({ source: 'Radar Promo Brasil', capabilities: { globalStoreFilter: true }, generatedAt: '2026-12-01T13:00:00Z', offers, total: offers.length, hasMore: false, page: 1 });
 
 test.beforeEach(async ({page}) => {
   // Only local browser routes use fixtures; no offers or users are written to production.
@@ -121,4 +121,21 @@ test('mensagem de popup não reconhecido não autentica Instagram',async({page})
  await page.goto('/');
  await page.evaluate(()=>window.dispatchEvent(new MessageEvent('message',{origin:'https://untrusted.run.app',source:window,data:{type:'OAUTH_AUTH_SUCCESS',provider:'instagram',sessionToken:'audit-placeholder'}})));
  await expect(page.getByRole('button',{name:'Entrar na sua conta'})).toBeVisible();expect(lookups).toBe(0);
+});
+
+test('filtro de loja consulta backend e recomeça pela primeira página',async({page})=>{
+ let requestURL:URL|undefined;
+ await page.route('**/api/offers?*',route=>{requestURL=new URL(route.request().url());return route.fulfill({json:feed()});});
+ await page.goto('/');await page.getByRole('button',{name:'Filtrar ofertas de Shopee',exact:true}).click();
+ await expect.poll(()=>requestURL?.searchParams.getAll('store')).toEqual(['Shopee']);
+ expect(requestURL?.searchParams.get('page')).toBe('1');
+ await expect(page.getByText('O filtro consulta as lojas selecionadas em todo o catálogo público do Radar.',{exact:true})).toBeVisible();
+});
+test('feed legado mantém fallback de loja explícito e não anuncia filtro global',async({page})=>{
+ await page.route('**/api/offers?*',route=>route.fulfill({json:{...feed(),capabilities:{globalStoreFilter:false}}}));
+ await page.goto('/');await expect(page.getByText('Nesta conexão, o filtro considera as ofertas carregadas. Carregue mais resultados para ampliar a seleção.',{exact:true})).toBeVisible();
+});
+test('links de privacidade existem e contato não configurado é sinalizado sem nome fictício',async({page})=>{
+ await page.goto('/');const link=page.getByRole('link',{name:'Privacidade e seus dados',exact:true});await expect(link).toHaveAttribute('href','/privacidade');
+ const response=await page.request.get('/privacidade');expect(response.status()).toBe(503);expect(await response.text()).toContain('responsável');
 });

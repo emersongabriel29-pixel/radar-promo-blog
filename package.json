@@ -13,7 +13,8 @@
     "lint": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
-    "test:rules": "node --test tests/firestore.rules.emulator.mjs"
+    "test:rules": "node --test tests/firestore.rules.emulator.mjs",
+    "check:launch": "node scripts/check-launch.mjs"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

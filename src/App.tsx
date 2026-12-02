@@ -154,6 +154,7 @@ export default function App() {
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<string | null>(null);
 
   const [catalog, setCatalog] = useState<{ categories: string[]; stores: string[] }>({ categories: [], stores: [] });
+  const [globalStoreFilter, setGlobalStoreFilter] = useState(false);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [totalOffers, setTotalOffers] = useState(0);
   const [page, setPage] = useState(1);
@@ -286,6 +287,7 @@ export default function App() {
         limit: '30',
         sort: apiSort,
       });
+      selectedStores.forEach(store => params.append('store', store));
       if (submittedQuery) params.set('q', submittedQuery);
       if (selectedCategory) params.set('category', selectedCategory);
 
@@ -305,6 +307,7 @@ export default function App() {
           const seen = new Set(prev.map((o) => o.id));
           return [...prev, ...data.offers.filter((o) => !seen.has(o.id))];
         });
+        setGlobalStoreFilter(data.capabilities?.globalStoreFilter === true);
         setTotalOffers(data.total);
         setHasMore(data.hasMore);
         setPage(targetPage);
@@ -321,7 +324,7 @@ export default function App() {
         }
       }
     },
-    [apiSort, submittedQuery, selectedCategory]
+    [apiSort, submittedQuery, selectedCategory, selectedStores]
   );
 
   useEffect(() => {
@@ -613,7 +616,7 @@ export default function App() {
     const base = activeTab === 'saved' ? savedOffers : offers;
     return base.filter((offer) => {
       if (activeTab === 'coupons' && !offer.couponCode.trim()) return false;
-      if (selectedStores.length > 0) {
+      if ((activeTab === 'saved' || !globalStoreFilter) && selectedStores.length > 0) {
         const src = offer.source.toLowerCase();
         const matchesAny = selectedStores.some((st) => src.includes(st.toLowerCase()));
         if (!matchesAny) return false;
@@ -628,7 +631,7 @@ export default function App() {
       }
       return true;
     });
-  }, [activeTab, offers, savedOffers, selectedCategory, selectedStores, submittedQuery]);
+  }, [activeTab, offers, savedOffers, selectedCategory, selectedStores, submittedQuery, globalStoreFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1758,6 +1761,7 @@ export default function App() {
               />
 
               <StoreFilterSidebar
+                globalStoreFilter={globalStoreFilter}
                 selectedStores={selectedStores}
                 availableStores={availableStores}
                 onToggleStore={handleToggleStore}
@@ -2259,6 +2263,7 @@ export default function App() {
           Radar Promo Brasil · Preços, estoques e cupons podem mudar. Confirme as condições na loja.
           Podemos receber comissão pelas compras realizadas por nossos links de afiliados, sem custo adicional para você.
         </div>
+        <div className="text-center py-4 flex gap-6 justify-center text-sm"><a href="/privacidade" className="underline text-[#1769E0] dark:text-[#60A5FA]">Privacidade e seus dados</a><a href="/termos" className="underline text-[#1769E0] dark:text-[#60A5FA]">Condições de uso</a></div>
       </footer>
 
       {/* Mobile Bottom Navigation (56px, respects 15% mobile sticky cap) */}

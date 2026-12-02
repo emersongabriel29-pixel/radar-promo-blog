@@ -22,6 +22,7 @@ import { ALL_DIRECTORY_STORES, formatBrl, offerMatchesAlert } from '../data/stor
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface StoreFilterSidebarProps {
+  globalStoreFilter?: boolean;
   selectedStores: string[];
   availableStores: string[];
   onToggleStore: (store: string) => void;
@@ -29,6 +30,7 @@ interface StoreFilterSidebarProps {
 }
 
 export function StoreFilterSidebar({
+  globalStoreFilter = false,
   selectedStores,
   availableStores,
   onToggleStore,
@@ -112,7 +114,7 @@ export function StoreFilterSidebar({
           {expanded ? 'Mostrar menos' : `Ver todas (${stores.length})`}
         </button>
       )}
-      <p id="store-filter-scope" className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">O filtro de loja considera as ofertas já carregadas. Carregue mais resultados para ampliar a seleção.</p>
+      <p id="store-filter-scope" className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">{globalStoreFilter ? 'O filtro consulta as lojas selecionadas em todo o catálogo público do Radar.' : 'Nesta conexão, o filtro considera as ofertas carregadas. Carregue mais resultados para ampliar a seleção.'}</p>
     </div>
   );
 }

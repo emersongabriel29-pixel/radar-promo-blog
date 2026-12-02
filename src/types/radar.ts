@@ -18,6 +18,7 @@ export interface Offer {
 }
 
 export interface OffersResponse {
+  capabilities?: { globalStoreFilter?: boolean };
   source: string;
   generatedAt: string;
   page: number;
