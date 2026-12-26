@@ -2263,7 +2263,7 @@ export default function App() {
           Radar Promo Brasil · Preços, estoques e cupons podem mudar. Confirme as condições na loja.
           Podemos receber comissão pelas compras realizadas por nossos links de afiliados, sem custo adicional para você.
         </div>
-        <div className="text-center py-4 flex gap-6 justify-center text-sm"><a href="/privacidade" className="underline text-[#1769E0] dark:text-[#60A5FA]">Privacidade e seus dados</a><a href="/termos" className="underline text-[#1769E0] dark:text-[#60A5FA]">Condições de uso</a></div>
+        <div className="text-center py-4 flex gap-6 justify-center text-sm"><a href="/app" className="underline text-[#1769E0] dark:text-[#60A5FA]">Aplicativo Android</a><a href="/privacidade" className="underline text-[#1769E0] dark:text-[#60A5FA]">Privacidade e seus dados</a><a href="/termos" className="underline text-[#1769E0] dark:text-[#60A5FA]">Condições de uso</a></div>
       </footer>
 
       {/* Mobile Bottom Navigation (56px, respects 15% mobile sticky cap) */}

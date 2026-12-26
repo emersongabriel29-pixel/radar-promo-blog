@@ -19,3 +19,15 @@ Instalação e estado da conexão: [integração com o Radar](docs/INTEGRACAO-RA
 Auditoria e correções de 01/12/2026: [relatório de 25 áreas](docs/AUDITORIA-SITE-2026-12-01.md). Consulte o relatório antes de publicar; ele separa testes locais de homologações reais pendentes.
 
 Estado mais recente: [continuidade e pendências de lançamento — 02/12/2026](docs/CONTINUIDADE-SITE-2026-12-02.md). Execute `npm run check:launch` antes de publicar.
+
+## Deploy EC2 + aplicativo Android (2026-12-26)
+
+- Responsável público preenchido (pessoa física, sem CNPJ) em
+  `lib/site-config.js`; `/privacidade` e `/termos` renderizam sem depender
+  de env. URL provisória gratuita: `https://radar-promo.duckdns.org`
+  (trocar quando houver domínio próprio — procurar `TODO(domínio próprio)`).
+- Pacote de deploy para a EC2 atual (systemd + Caddy HTTPS, idempotente,
+  rollback, sem tocar no n8n): [deploy/README.md](deploy/README.md).
+- Página `/app`: download direto do APK sem Play Store, em estado honesto
+  "em breve" até existir release assinada; checklist em
+  [docs/APK-DISTRIBUICAO-DIRETA.md](docs/APK-DISTRIBUICAO-DIRETA.md).

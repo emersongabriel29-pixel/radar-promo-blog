@@ -3,6 +3,7 @@ import { createRadarFeed, DEFAULT_FEED_URL, FeedError } from './lib/radar-feed.j
 import { robotsTxt, sitemapXml, injectSeo } from './lib/seo.js';
 import express from 'express';
 import { legalPage } from './lib/legal-pages.js';
+import { appDownloadPage } from './lib/app-download.js';
 import { loadVapidKeys } from './lib/vapid-keys.js';
 import { sameSecret, pushOwner, readCookie, allowedRequestOrigin } from './lib/site-security.js';
 import * as webpush from 'web-push';
@@ -15,6 +16,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
+// Na EC2 o deploy define HOST=127.0.0.1: só o Caddy (reverse proxy) alcança o Node.
+const HOST = process.env.HOST || '0.0.0.0';
 const FEED_URL = process.env.RADAR_OFFERS_FEED_URL || DEFAULT_FEED_URL;
 const readRadarFeed = createRadarFeed({ url: FEED_URL, token: process.env.RADAR_OFFERS_FEED_TOKEN || '' });
 
@@ -680,6 +683,11 @@ async function createServer() {
     return res.type('html').send(html);
   });
 
+  app.get('/app', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(appDownloadPage(process.env));
+  });
+
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
@@ -1076,8 +1084,8 @@ async function createServer() {
     });
   }
 
-  const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Radar Promo Brasil server listening on http://0.0.0.0:${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Radar Promo Brasil server listening on http://${HOST}:${PORT}`);
   });
 
   const gracefulShutdown = () => {

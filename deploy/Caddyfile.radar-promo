@@ -1,0 +1,11 @@
+# Snippet do site Radar Promo — instalado em /etc/caddy/conf.d/radar-promo.caddy
+# pelo deploy/install.sh (que troca __DOMAIN__). Nao edite o Caddyfile do n8n:
+# este bloco e importado ao lado dele e o reload e gracioso.
+# TODO(dominio proprio): trocar o dominio aqui e o APP_URL no env do servidor.
+__DOMAIN__ {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}

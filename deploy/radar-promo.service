@@ -1,0 +1,25 @@
+[Unit]
+Description=Radar Promo Brasil - site publico (radar-promo-blog)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/radar-promo/current
+EnvironmentFile=/etc/radar-promo/radar-promo.env
+ExecStart=/usr/bin/node server.ts
+Restart=on-failure
+RestartSec=5
+# Estado persistente (VAPID, push, tendencias) fora das releases:
+# RADAR_DATA_DIR no env aponta para /opt/radar-promo/shared/runtime.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/radar-promo/shared
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target
