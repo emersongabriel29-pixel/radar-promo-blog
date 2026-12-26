@@ -615,17 +615,17 @@ const MARKETPLACE_INTEGRATIONS = [
     storeKey: 'parceiros',
   },
   {
-    id: 'SUPABASE_FEED',
-    name: 'Supabase Edge Function (Feed Público)',
+    id: 'HATCHABLE_FEED',
+    name: 'Hatchable (Feed público de ofertas)',
     group: 'Infraestrutura & Feed',
-    route: 'https://runnmpzkomcdawwzuift.supabase.co/functions/v1/radar-offers-feed',
+    route: 'https://radar-promo-brasil.hatchable.site/api/public/app-feed',
     portalUrl: 'https://github.com/emersongabriel29-pixel/radar-promo-brasil',
-    capabilities: ['GET público JSON (page, limit, q, category, sort)', 'Bridge Supabase (radar-db-bridge)', 'Sem exposição de segredos no cliente'],
+    capabilities: ['GET público JSON (page, limit, q, category, sort)', 'Somente ofertas aprovadas com preço oficial recente', 'Sem exposição de segredos no cliente'],
     authModel: 'Endpoint público somente leitura; tokens RADAR_API_TOKEN e RADAR_OFFERS_FEED_TOKEN ficam exclusivamente no servidor.',
     limits:
       'Exibe ofertas públicas com histórico de preço oficial verificado. O backend principal Hatchable alimenta a sincronização.',
     accent: '#087D5B',
-    storeKey: 'supabase',
+    storeKey: 'hatchable',
   },
 ];
 
@@ -731,7 +731,9 @@ async function createServer() {
       audience: 'public',
       status: 'mapped_not_validated',
       mainSystemUrl: 'https://radar-promo-brasil.hatchable.site',
-      feedEndpoint: FEED_URL,
+      // Publica só o feed público padrão; RADAR_OFFERS_FEED_URL (override
+      // possivelmente interno/protegido) nunca sai nesta resposta pública.
+      feedEndpoint: DEFAULT_FEED_URL,
       items: MARKETPLACE_INTEGRATIONS,
     });
   });

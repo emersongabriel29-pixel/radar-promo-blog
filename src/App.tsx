@@ -1864,7 +1864,7 @@ export default function App() {
             }
             feedEndpoint={
               integrationsData?.feedEndpoint ||
-              'https://runnmpzkomcdawwzuift.supabase.co/functions/v1/radar-offers-feed'
+              'https://radar-promo-brasil.hatchable.site/api/public/app-feed'
             }
             selectedIntegrationId={selectedIntegrationId}
             onSelectStoreFilter={(storeName) => {
@@ -2246,12 +2246,12 @@ export default function App() {
               </li>
               <li>
                 <a
-                  href="https://runnmpzkomcdawwzuift.supabase.co/functions/v1/radar-offers-feed"
+                  href="https://radar-promo-brasil.hatchable.site/api/public/app-feed"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:text-[#1769E0] dark:hover:text-[#38BDF8]"
                 >
-                  <span>Feed JSON Supabase</span>
+                  <span>Feed JSON de ofertas</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </li>

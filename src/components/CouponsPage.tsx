@@ -443,7 +443,7 @@ export function CouponsPage({
         </form>
       )}
 
-      {/* Section 1: Live Coupons from Supabase Feed */}
+      {/* Section 1: Live coupons from the Radar feed */}
       <div className="space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-[#0F1E36] dark:text-[#F3F7FC]">
