@@ -1107,13 +1107,13 @@ export default function App() {
         {/* Editorial Storefront Hero (Focal Anchor on Ofertas view) */}
         {view === 'ofertas' && (
           <section
-            aria-label="Radar Promo Brasil — Busca e curadoria"
+            aria-label="Radar Promo Brasil — Busca e seleção automática de ofertas"
             className="relative overflow-hidden rounded-[22px] bg-[#071426] border border-[#17304F] shadow-[0_20px_48px_-24px_rgba(7,20,38,0.55)]"
           >
             {!heroImgFailed && (
               <img
                 src={HERO_ART_SRC}
-                alt="Curadoria editorial de produtos de tecnologia e casa no Radar Promo Brasil"
+                alt="Seleção automática de produtos de tecnologia e casa no Radar Promo Brasil"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
                 className="absolute inset-0 w-full h-full object-cover object-right opacity-90 select-none pointer-events-none"
@@ -2138,7 +2138,7 @@ export default function App() {
               </span>
             </div>
             <p className="text-sm font-semibold text-[#0F1E36] dark:text-[#F3F7FC] max-w-xs leading-snug">
-              Curadoria de ofertas, cupons e monitoramento de preços do Radar Promo Brasil.
+              Seleção automática de ofertas por score, cupons e monitoramento de preços do Radar Promo Brasil.
             </p>
             <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9]">
               Acesso gratuito com links oficiais e transparência nas integrações.

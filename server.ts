@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { createRadarFeed, DEFAULT_FEED_URL, FeedError } from './lib/radar-feed.js';
+import { robotsTxt, sitemapXml, injectSeo } from './lib/seo.js';
 import express from 'express';
 import { legalPage } from './lib/legal-pages.js';
 import { loadVapidKeys } from './lib/vapid-keys.js';
@@ -15,7 +16,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
 const FEED_URL = process.env.RADAR_OFFERS_FEED_URL || DEFAULT_FEED_URL;
-const readRadarFeed = createRadarFeed({ url: FEED_URL });
+const readRadarFeed = createRadarFeed({ url: FEED_URL, token: process.env.RADAR_OFFERS_FEED_TOKEN || '' });
 
 const DEFAULT_TRENDING_TERMS = [
   'PlayStation 5',
@@ -662,6 +663,16 @@ async function createServer() {
     next();
   });
 
+  app.get('/robots.txt', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.type('text/plain').send(robotsTxt(process.env));
+  });
+
+  app.get('/sitemap.xml', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.type('application/xml').send(sitemapXml(process.env));
+  });
+
   app.get(['/privacidade', '/termos'], (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const html=legalPage(req.path==='/privacidade'?'privacy':'terms',process.env);
@@ -1054,9 +1065,14 @@ async function createServer() {
       })
     );
     app.get(/\.[a-z0-9]+$/i, (_req, res) => res.status(404).type('text/plain').send('Arquivo não encontrado.'));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(distDir, 'index.html'));
+      const indexPath = path.join(distDir, 'index.html');
+      try {
+        return res.type('html').send(injectSeo(fs.readFileSync(indexPath, 'utf8'), process.env, req.path));
+      } catch {
+        return res.sendFile(indexPath);
+      }
     });
   }
 

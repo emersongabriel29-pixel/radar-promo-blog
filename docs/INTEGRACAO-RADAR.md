@@ -1,6 +1,6 @@
 # Site público — integração Radar Promo Brasil
 
-Atualizado em 01/12/2026. Este repositório (`radar-promo-blog`, main) é a interface destinada ao público externo. O sistema administrativo e as integrações de afiliados continuam em `emersongabriel29-pixel/radar-promo-brasil`.
+Atualizado em 26/12/2026 (Fase G). O fluxo abaixo descreve o estado de 01/12; desde a Fase G o padrão é o feed público do Hatchable (`/api/public/app-feed`, seleção automática por score sem revisão humana, preço oficial ≤24h), com catálogo vazio honesto enquanto a coleta estiver desligada. O site não faz seleção própria de ofertas. Este repositório (`radar-promo-blog`, main) é a interface destinada ao público externo. O sistema administrativo e as integrações de afiliados continuam em `emersongabriel29-pixel/radar-promo-brasil`.
 
 ## Fluxo e responsabilidade
 
