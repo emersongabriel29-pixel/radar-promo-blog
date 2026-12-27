@@ -2,6 +2,7 @@ export type FeedSort = 'score' | 'recent' | 'discount';
 export type FeedTab = 'score' | 'recent' | 'discount' | 'coupons' | 'saved';
 export type AppView = 'ofertas' | 'lojas' | 'cupons' | 'integracoes' | 'alertas';
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type FeedStatus = 'live' | 'empty' | 'preparing' | 'stale' | 'unavailable';
 
 export interface Offer {
   id: string;
@@ -24,8 +25,15 @@ export interface OffersResponse {
   page: number;
   limit: number;
   sort: FeedSort;
-  total: number;
+  total: number | null;
   hasMore: boolean;
+  status?: FeedStatus;
+  stale?: boolean;
+  staleUntil?: string | null;
+  servedAt?: string;
+  retryAfterSeconds?: number;
+  filteredOut?: number;
+  message?: string;
   offers: Offer[];
   upstreamStatus: number;
   error?: string;

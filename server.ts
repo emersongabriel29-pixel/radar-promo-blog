@@ -707,7 +707,7 @@ async function createServer() {
       const failure = error instanceof FeedError ? error : new FeedError('Feed indisponível.');
       res.setHeader('Cache-Control', 'no-store');
       if (failure.retryAfter) res.setHeader('Retry-After', failure.retryAfter);
-      return res.status(failure.status).json({ error: failure.message, code: failure.code, offers: [], total: 0, hasMore: false });
+      return res.status(failure.status).json({ error: failure.message, message: failure.message, code: failure.code, status: 'unavailable', offers: [], total: null, hasMore: false, generatedAt: new Date().toISOString(), ...(failure.retryAfter ? { retryAfterSeconds: Number(failure.retryAfter) } : {}) });
     }
   });
 
@@ -715,11 +715,11 @@ async function createServer() {
     try {
       const data = await readRadarFeed({ page: req.query.page, limit: 60, catalog: '1' });
       res.setHeader('Cache-Control', 'public, max-age=30');
-      return res.json({ source: data.source, generatedAt: data.generatedAt, categories: data.categories, stores: data.stores, page: data.page, hasMore: data.hasMore });
+      return res.json({ source: data.source, generatedAt: data.generatedAt, categories: data.categories, stores: data.stores, page: data.page, hasMore: data.hasMore, status: data.status, ...(data.stale ? { stale: true, staleUntil: data.staleUntil, servedAt: data.servedAt } : {}), ...(data.retryAfterSeconds ? { retryAfterSeconds: data.retryAfterSeconds } : {}), ...(data.message ? { message: data.message } : {}) });
     } catch (error) {
       const failure = error instanceof FeedError ? error : new FeedError('Catálogo indisponível.');
       if (failure.retryAfter) res.setHeader('Retry-After', failure.retryAfter);
-      return res.status(failure.status).json({ error: failure.message, code: failure.code });
+      return res.status(failure.status).json({ error: failure.message, message: failure.message, code: failure.code, status: 'unavailable', categories: [], stores: [], total: null, generatedAt: new Date().toISOString(), ...(failure.retryAfter ? { retryAfterSeconds: Number(failure.retryAfter) } : {}) });
     }
   });
 

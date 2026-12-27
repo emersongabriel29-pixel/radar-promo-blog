@@ -33,6 +33,7 @@ import {
 import type {
   AppView,
   FeedSort,
+  FeedStatus,
   FeedTab,
   IntegrationsResponse,
   Offer,
@@ -156,13 +157,20 @@ export default function App() {
   const [catalog, setCatalog] = useState<{ categories: string[]; stores: string[] }>({ categories: [], stores: [] });
   const [globalStoreFilter, setGlobalStoreFilter] = useState(false);
   const [offers, setOffers] = useState<Offer[]>([]);
-  const [totalOffers, setTotalOffers] = useState(0);
+  const [totalOffers, setTotalOffers] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [feedStatus, setFeedStatus] = useState<FeedStatus | null>(null);
+  const [feedMessage, setFeedMessage] = useState<string | null>(null);
+  const [staleUntil, setStaleUntil] = useState<string | null>(null);
+  const [filteredOut, setFilteredOut] = useState(0);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const [retryNow, setRetryNow] = useState(() => Date.now());
+  const retrySecondsLeft = retryAt ? Math.max(0, Math.ceil((retryAt - retryNow) / 1000)) : 0;
 
   const [integrationsData, setIntegrationsData] = useState<IntegrationsResponse | null>(null);
 
@@ -232,6 +240,12 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
+    if (!retryAt) return;
+    const id = window.setInterval(() => setRetryNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [retryAt]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {}
@@ -271,6 +285,7 @@ export default function App() {
 
   const fetchOffers = useCallback(
     async (targetPage: number, append: boolean) => {
+      if (retryAt && Date.now() < retryAt) return;
       const requestId = ++feedRequest.current;
       feedController.current?.abort();
       const controller = new AbortController();
@@ -297,8 +312,14 @@ export default function App() {
           headers: { Accept: 'application/json' },
         });
         const data = (await res.json()) as OffersResponse;
-        if (!res.ok) {
-          throw new Error(data.error || `Erro ao consultar ofertas (HTTP ${res.status}).`);
+        if (!res.ok || data.status === 'unavailable') {
+          const headerRetry = Number(res.headers.get('retry-after'));
+          const retry = Number(data.retryAfterSeconds) > 0 ? Number(data.retryAfterSeconds) : headerRetry > 0 ? headerRetry : 60;
+          setRetryAt(Date.now() + Math.min(3600, Math.ceil(retry)) * 1000);
+          setRetryNow(Date.now());
+          setFeedStatus('unavailable');
+          setTotalOffers(null);
+          throw new Error(data.message || data.error || 'Catálogo indisponível no momento. Isto não significa catálogo vazio.');
         }
         if (requestId !== feedRequest.current) return;
         if (!Array.isArray(data.offers)) throw new Error('Resposta inválida ao consultar ofertas.');
@@ -312,6 +333,14 @@ export default function App() {
         setHasMore(data.hasMore);
         setPage(targetPage);
         setGeneratedAt(data.generatedAt);
+        setFeedStatus(data.status || (data.total && data.total > 0 ? 'live' : 'empty'));
+        setFeedMessage(data.message || null);
+        setStaleUntil(data.staleUntil || null);
+        setFilteredOut(Number(data.filteredOut) > 0 ? Number(data.filteredOut) : 0);
+        if (data.status === 'stale' && Number(data.retryAfterSeconds) > 0) {
+          setRetryAt(Date.now() + Math.min(3600, Math.ceil(Number(data.retryAfterSeconds))) * 1000);
+          setRetryNow(Date.now());
+        } else setRetryAt(null);
       } catch (err) {
         if (controller.signal.aborted || requestId !== feedRequest.current) return;
         setFeedError(
@@ -324,7 +353,7 @@ export default function App() {
         }
       }
     },
-    [apiSort, submittedQuery, selectedCategory, selectedStores]
+    [apiSort, submittedQuery, selectedCategory, selectedStores, retryAt]
   );
 
   useEffect(() => {
@@ -1298,7 +1327,7 @@ export default function App() {
                 type="button"
                 onClick={() => fetchOffers(1, false)}
                 aria-label="Atualizar ofertas"
-                disabled={loadingFeed}
+                disabled={loadingFeed || retrySecondsLeft > 0}
                 className="h-10 px-3.5 rounded-full border border-[#DCE4F0] dark:border-[#1E3552] bg-white dark:bg-[#102036] hover:border-[#1769E0] dark:hover:border-[#38BDF8] text-xs sm:text-sm font-semibold text-[#0F1E36] dark:text-[#F3F7FC] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E0]"
               >
                 <RefreshCw
@@ -1436,7 +1465,7 @@ export default function App() {
                 <div className="text-xs font-mono text-[#4C607A] dark:text-[#9CB1C9] pb-2 sm:pb-0 tabular-nums whitespace-nowrap">
                   {activeTab === 'saved'
                     ? `${visibleOffers.length} salvas`
-                    : `${totalOffers} ofertas no feed`}
+                    : totalOffers === null ? 'Total indisponível' : `${totalOffers} ofertas no feed`}
                 </div>
               </div>
 
@@ -1501,6 +1530,13 @@ export default function App() {
                 </div>
               )}
 
+              {activeTab !== 'saved' && (feedStatus === 'stale' || filteredOut > 0) && (
+                <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
+                  {feedStatus === 'stale' && <p><strong>Catálogo temporariamente desatualizado.</strong> Último catálogo verificado em {formatSyncTimestamp(generatedAt)}{staleUntil ? `, válido até ${formatSyncTimestamp(staleUntil)}` : ''}. {retrySecondsLeft > 0 ? `Nova tentativa em ${retrySecondsLeft}s.` : 'Tentando recuperar o feed.'}</p>}
+                  {filteredOut > 0 && <p>{filteredOut} {filteredOut === 1 ? 'item foi filtrado' : 'itens foram filtrados'} por preço ou link inválido e o registro foi feito no servidor.</p>}
+                </div>
+              )}
+
               {/* Loading Skeletons */}
               {loadingFeed && activeTab !== 'saved' ? (
                 <div className="space-y-3.5" aria-busy="true" aria-label="Carregando ofertas">
@@ -1526,19 +1562,21 @@ export default function App() {
                 </div>
               ) : feedError && activeTab !== 'saved' ? (
                 <div className="bg-white dark:bg-[#102036] border border-[#DCE4F0] dark:border-[#1E3552] rounded-2xl p-8 text-center space-y-3 shadow-[0_1px_3px_rgba(15,30,54,0.04)]">
-                  <p className="text-base font-bold text-[#0F1E36] dark:text-[#F3F7FC]">
-                    Não foi possível carregar o feed agora
-                  </p>
+                  <h2 className="text-base font-bold text-[#0F1E36] dark:text-[#F3F7FC]">
+                    Catálogo indisponível no momento
+                  </h2>
                   <p className="text-sm text-[#4C607A] dark:text-[#9CB1C9] max-w-md mx-auto">
-                    {feedError}
+                    {feedError} Isto não significa que o catálogo esteja vazio.
+                    {retrySecondsLeft > 0 ? ` Nova tentativa liberada em ${retrySecondsLeft}s.` : ''}
                   </p>
                   <div className="pt-2">
                     <button
                       type="button"
                       onClick={() => fetchOffers(1, false)}
-                      className="h-10 px-6 rounded-full bg-[#1769E0] hover:bg-[#1152B8] text-white text-sm font-bold transition-colors cursor-pointer"
+                      disabled={retrySecondsLeft > 0}
+                      className="h-10 px-6 disabled:opacity-60 rounded-full bg-[#1769E0] hover:bg-[#1152B8] text-white text-sm font-bold transition-colors cursor-pointer"
                     >
-                      Tentar novamente
+                      {retrySecondsLeft > 0 ? `Tentar em ${retrySecondsLeft}s` : 'Tentar novamente'}
                     </button>
                   </div>
                 </div>
@@ -1569,7 +1607,7 @@ export default function App() {
                     <div className="pt-2 text-center">
                       <button
                         type="button"
-                        disabled={loadingMore}
+                        disabled={loadingMore || retrySecondsLeft > 0}
                         onClick={() => fetchOffers(page + 1, true)}
                         className="h-11 px-8 rounded-full border border-[#DCE4F0] dark:border-[#1E3552] bg-white dark:bg-[#102036] hover:border-[#1769E0] dark:hover:border-[#38BDF8] text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC] transition-colors disabled:opacity-60 cursor-pointer"
                       >
@@ -1601,7 +1639,7 @@ export default function App() {
                           ? 'Você ainda não salvou ofertas'
                           : submittedQuery || selectedStores.length > 0 || selectedCategory
                             ? 'Nenhuma oferta encontrada com esses filtros'
-                            : 'Aguardando novas ofertas verificadas no feed'}
+                            : feedStatus === 'preparing' ? 'Catálogo em preparação' : 'Nenhuma oferta verificada no momento'}
                       </h2>
 
                       <p className="text-sm text-[#4C607A] dark:text-[#9CB1C9] leading-relaxed">
@@ -1609,7 +1647,7 @@ export default function App() {
                           ? 'Clique em "Salvar" em qualquer oferta para montar sua lista pessoal neste navegador.'
                           : submittedQuery || selectedStores.length > 0 || selectedCategory
                             ? 'Nenhuma promoção ativa corresponde a esse filtro agora. Limpe os filtros ou crie um alerta para ser avisado no Chrome assim que aparecer.'
-                            : 'Nenhuma oferta foi publicada neste lote ainda. Exibimos apenas promoções reais e verificadas — enquanto a próxima atualização chega, crie seus alertas de preço ou explore os cupons.'}
+                            : feedMessage || 'O catálogo foi consultado e está vazio agora. Exibimos apenas promoções reais e verificadas — crie seus alertas de preço ou explore os cupons.'}
                       </p>
 
                       {generatedAt && activeTab !== 'saved' && (

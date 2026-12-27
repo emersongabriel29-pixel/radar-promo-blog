@@ -263,7 +263,7 @@ export function PriceAlertsSidebar({
 
 interface EcosystemCardProps {
   lastSync: string | null;
-  totalOffers: number;
+  totalOffers: number | null;
   loading: boolean;
   onRefresh: () => void;
   onOpenCoupons: () => void;
@@ -294,7 +294,7 @@ export function EcosystemSidebarCard({
         <div className="flex justify-between gap-2">
           <span>Ofertas no feed</span>
           <strong className="font-mono text-[#0F1E36] dark:text-[#F3F7FC] tabular-nums">
-            {totalOffers}
+            {totalOffers === null ? "indisponível" : totalOffers}
           </strong>
         </div>
         <div className="flex justify-between gap-2">

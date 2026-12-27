@@ -42,8 +42,8 @@ test('modal de login contém foco, fecha com Escape e restaura foco',async({page
 });
 
 test('erro de feed aparece sem substituir por ausência de ofertas',async({page})=>{
- await page.route('**/api/offers?*',route=>route.fulfill({status:503,json:{error:'Feed temporariamente indisponível.',offers:[],total:0}}));
- await page.goto('/');await expect(page.getByText('Feed temporariamente indisponível.',{exact:true})).toBeVisible();
+ await page.route('**/api/offers?*',route=>route.fulfill({status:503,headers:{'retry-after':'30'},json:{status:'unavailable',error:'Feed temporariamente indisponível.',message:'Feed temporariamente indisponível.',offers:[],total:null,retryAfterSeconds:30}}));
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Catálogo indisponível no momento'})).toBeVisible();await expect(page.getByText(/Isto não significa que o catálogo esteja vazio/)).toBeVisible();await expect(page.getByRole('button',{name:/Tentar em/})).toBeDisabled();
 });
 
 test('salvar oferta persiste após recarregar',async({page})=>{
@@ -138,4 +138,12 @@ test('feed legado mantém fallback de loja explícito e não anuncia filtro glob
 test('links de privacidade existem e contato não configurado é sinalizado sem nome fictício',async({page})=>{
  await page.goto('/');const link=page.getByRole('link',{name:'Privacidade e seus dados',exact:true});await expect(link).toHaveAttribute('href','/privacidade');
  const response=await page.request.get('/privacidade');expect(response.status()).toBe(503);expect(await response.text()).toContain('responsável');
+});
+
+
+test('stale e vazio são estados diferentes com validade e filtrados',async({page})=>{
+ await page.route('**/api/offers?*',route=>route.fulfill({json:{...feed(),status:'stale',stale:true,generatedAt:'2026-12-27T20:00:00.000Z',staleUntil:'2026-12-27T20:05:00.000Z',retryAfterSeconds:30,filteredOut:2}}));
+ await page.goto('/');await expect(page.getByText(/Catálogo temporariamente desatualizado/)).toBeVisible();await expect(page.getByText(/válido até/)).toBeVisible();await expect(page.getByText(/2 itens foram filtrados/)).toBeVisible();
+ await page.route('**/api/offers?*',route=>route.fulfill({json:{...feed([]),status:'empty',total:0}}));
+ await page.reload();await expect(page.getByRole('heading',{name:'Nenhuma oferta verificada no momento'})).toBeVisible();
 });
