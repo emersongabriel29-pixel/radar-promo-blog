@@ -1532,7 +1532,7 @@ export default function App() {
 
               {activeTab !== 'saved' && (feedStatus === 'stale' || filteredOut > 0) && (
                 <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
-                  {feedStatus === 'stale' && <p><strong>Catálogo temporariamente desatualizado.</strong> Último catálogo verificado em {formatSyncTimestamp(generatedAt)}{staleUntil ? `, válido até ${formatSyncTimestamp(staleUntil)}` : ''}. {retrySecondsLeft > 0 ? `Nova tentativa em ${retrySecondsLeft}s.` : 'Tentando recuperar o feed.'}</p>}
+                  {feedStatus === 'stale' && <p><strong>Catálogo temporariamente desatualizado.</strong> Último catálogo verificado em {formatSyncTimestamp(generatedAt)}{staleUntil ? `, válido até ${formatSyncTimestamp(staleUntil)}` : ''} (horário de Brasília). {retrySecondsLeft > 0 ? `Nova tentativa em ${retrySecondsLeft}s.` : 'Tentando recuperar o feed.'}</p>}
                   {filteredOut > 0 && <p>{filteredOut} {filteredOut === 1 ? 'item foi filtrado' : 'itens foram filtrados'} por preço ou link inválido e o registro foi feito no servidor.</p>}
                 </div>
               )}
@@ -1652,7 +1652,7 @@ export default function App() {
 
                       {generatedAt && activeTab !== 'saved' && (
                         <p className="text-xs font-mono text-[#4C607A] dark:text-[#9CB1C9] tabular-nums">
-                          Última verificação: {formatSyncTimestamp(generatedAt)}
+                          Última verificação: {formatSyncTimestamp(generatedAt)} (horário de Brasília)
                         </p>
                       )}
                     </div>

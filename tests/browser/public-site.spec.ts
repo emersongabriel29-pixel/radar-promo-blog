@@ -147,3 +147,21 @@ test('stale e vazio são estados diferentes com validade e filtrados',async({pag
  await page.route('**/api/offers?*',route=>route.fulfill({json:{...feed([]),status:'empty',total:0}}));
  await page.reload();await expect(page.getByRole('heading',{name:'Nenhuma oferta verificada no momento'})).toBeVisible();
 });
+
+test('com service worker instalado, /app mostra em breve/PWA e não a home',async({browser})=>{
+  const context=await browser.newContext({serviceWorkers:'allow',timezoneId:'UTC'});const page=await context.newPage();
+  try {
+    await page.route(/https:\/\/.*(?:googleapis|firebaseio|firebaseapp)\.com\//,route=>route.abort());
+    await page.route('**/api/offers?*',route=>route.fulfill({json:feed()}));
+    await page.route('**/api/catalog?*',route=>route.fulfill({json:{categories:[],stores:[],hasMore:false}}));
+    await page.goto('http://127.0.0.1:3210/');
+    await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+    // generatedAt 13:00Z exibido em Brasília (10:00), mesmo com aparelho em UTC.
+    await expect(page.getByText(/01\/12, 10:00:00/).first()).toBeVisible();
+    await page.goto('http://127.0.0.1:3210/app');
+    await expect(page.getByRole('heading',{name:'Aplicativo Android',exact:true})).toBeVisible();
+    await expect(page.getByText('Em breve',{exact:true})).toBeVisible();
+    await expect(page.getByText(/aplicativo instalável \(PWA\)/)).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Economize de verdade antes que a oferta acabe.',exact:true})).toHaveCount(0);
+  } finally {await context.close();}
+});

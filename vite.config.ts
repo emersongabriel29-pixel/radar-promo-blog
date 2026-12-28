@@ -57,7 +57,10 @@ export default defineConfig(() => {
           importScripts: ['/sw-notifications.js'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
+          // Rotas servidas pelo servidor (server.ts) nunca podem cair no fallback
+          // SPA do service worker: sem isto, /app renderizava a home idêntica
+          // para quem já tinha o SW instalado, sem em breve/PWA/download.
+          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/(app|privacidade|termos)\/?$/, /^\/downloads\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

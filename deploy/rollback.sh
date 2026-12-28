@@ -11,9 +11,14 @@ CURRENT="$(readlink -f "$APP_DIR/current")"
 echo "$CURRENT" > "$APP_DIR/shared/previous-release"
 ln -sfn "$PREVIOUS" "$APP_DIR/current.tmp"
 mv -Tf "$APP_DIR/current.tmp" "$APP_DIR/current"
+EXPECTED="$(basename "$PREVIOUS")"
+# Release antiga pode não ter .release-sha; grava para o health provar a volta.
+[ -f "$PREVIOUS/.release-sha" ] || printf '%s\n' "$EXPECTED" > "$PREVIOUS/.release-sha" 2>/dev/null || true
 systemctl restart radar-promo
 for _ in $(seq 1 30); do
-  curl -fsS --max-time 3 http://127.0.0.1:3000/api/health >/dev/null 2>&1 \
+  HEALTH="$(curl -fsS --max-time 3 http://127.0.0.1:3000/api/health 2>/dev/null || true)"
+  # Release anterior ao campo release responde sem ele; aceita ausência só no rollback.
+  { echo "$HEALTH" | grep -q "\"release\":\"$EXPECTED\"" || { echo "$HEALTH" | grep -q '"status":"ok"' && ! echo "$HEALTH" | grep -q '"release"'; }; } \
     && { echo "rollback OK para $PREVIOUS"; curl -fsS http://127.0.0.1:3000/api/health; echo; exit 0; }
   sleep 2
 done

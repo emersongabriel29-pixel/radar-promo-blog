@@ -64,6 +64,18 @@ interface StoredPushSubscriber {
 }
 
 const SERVER_STARTED_AT = Date.now();
+// Release em execução, para provar qual commit está no ar (health). O deploy
+// grava .release-sha na release; RADAR_RELEASE_SHA permite sobrescrever.
+// Sem isto era impossível distinguir EC2 atualizada de versão antiga.
+const RELEASE_SHA = (() => {
+  const fromEnv = String(process.env.RADAR_RELEASE_SHA || '').trim().toLowerCase();
+  if (/^[0-9a-f]{7,40}$/.test(fromEnv)) return fromEnv;
+  try {
+    const fromFile = fs.readFileSync(path.join(__dirname, '.release-sha'), 'utf8').trim().toLowerCase();
+    if (/^[0-9a-f]{7,40}$/.test(fromFile)) return fromFile;
+  } catch {}
+  return null;
+})();
 const RAW_DATA_DIR = (process.env.RADAR_DATA_DIR || '.radar-runtime').trim();
 const DATA_DIR = path.resolve(__dirname, RAW_DATA_DIR);
 const PUBLIC_DIR_RESOLVED = path.resolve(__dirname, 'public');
@@ -676,14 +688,14 @@ async function createServer() {
     return res.type('application/xml').send(sitemapXml(process.env));
   });
 
-  app.get(['/privacidade', '/termos'], (req, res) => {
+  app.get(['/privacidade', '/privacidade/', '/termos', '/termos/'], (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const html=legalPage(req.path==='/privacidade'?'privacy':'terms',process.env);
+    const html=legalPage(req.path.startsWith('/privacidade')?'privacy':'terms',process.env);
     if(!html)return res.status(503).type('text/plain').send('As informações de contato do responsável ainda estão sendo configuradas.');
     return res.type('html').send(html);
   });
 
-  app.get('/app', (_req, res) => {
+  app.get(['/app', '/app/'], (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.type('html').send(appDownloadPage(process.env));
   });
@@ -695,6 +707,7 @@ async function createServer() {
       environment: isProd ? 'production' : 'development',
       uptimeSeconds: Math.floor((Date.now() - SERVER_STARTED_AT) / 1000),
       vapidPersistedInEnv: activeVapidKeys.persistedInEnv,
+      release: RELEASE_SHA,
     });
   });
 

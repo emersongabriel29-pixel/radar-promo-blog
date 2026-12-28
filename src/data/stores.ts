@@ -1,4 +1,7 @@
 import type { Offer, PriceAlert } from '../types/radar';
+// @ts-ignore lib JS compartilhada com testes Node
+import { formatRelativeTime, formatSyncTimestamp } from '../../lib/format-time.js';
+export { formatRelativeTime, formatSyncTimestamp };
 
 export interface FeaturedStore {
   id: string;
@@ -130,33 +133,6 @@ export function formatBrl(value: number): string {
   return brlFormatter.format(value);
 }
 
-export function formatRelativeTime(iso: string | null): string {
-  if (!iso) return 'Recente';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return 'Recente';
-  const diffMs = Date.now() - parsed.getTime();
-  if (diffMs < 60_000) return 'agora';
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `há ${mins} min`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `há ${hours} h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `há ${days} d`;
-  return parsed.toLocaleDateString('pt-BR');
-}
-
-export function formatSyncTimestamp(iso: string | null): string {
-  if (!iso) return '—';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
 
 export function isSafeHttpsUrl(value: string): boolean {
   try {

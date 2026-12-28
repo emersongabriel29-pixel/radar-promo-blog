@@ -95,11 +95,13 @@ if [ ! -f "$RELEASE_DIR/.build-ok" ]; then
   runuser -u radar -- env HOME="$SHARED_DIR" npm_config_cache="$SHARED_DIR/npm-cache" \
     NODE_OPTIONS=--max-old-space-size=1024 \
     bash -c "cd '$RELEASE_DIR' && npm ci --no-audit --no-fund && npm run lint && npm test && npm run build && npm prune --omit=dev --no-audit --no-fund"
+  printf '%s\n' "$SHA" > "$RELEASE_DIR/.release-sha"
   touch "$RELEASE_DIR/.build-ok"
   chown radar:radar "$RELEASE_DIR/.build-ok"
 else
   log "release $SHA já construída; reaproveitando"
 fi
+printf '%s\n' "$SHA" > "$RELEASE_DIR/.release-sha"
 
 # --- Ambiente (nunca sobrescreve o existente) --------------------------------
 if [ ! -f "$ENV_FILE" ]; then
@@ -142,7 +144,9 @@ chown -h radar:radar "$APP_DIR/current" || true
 systemctl restart radar-promo
 healthy=0
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 http://127.0.0.1:3000/api/health >/dev/null 2>&1; then healthy=1; break; fi
+  # Health precisa provar a release alvo, não só responder: processo antigo
+  # respondendo ok já mascarou implantação que não trocou de versão.
+  if curl -fsS --max-time 3 http://127.0.0.1:3000/api/health 2>/dev/null | grep -q "\"release\":\"$SHA\""; then healthy=1; break; fi
   sleep 2
 done
 if [ "$healthy" -ne 1 ]; then
