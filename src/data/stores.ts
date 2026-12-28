@@ -1,96 +1,85 @@
 import type { Offer, PriceAlert } from '../types/radar';
 // @ts-ignore lib JS compartilhada com testes Node
 import { formatRelativeTime, formatSyncTimestamp } from '../../lib/format-time.js';
+// @ts-ignore lib JS compartilhada com testes Node
+import {
+  STORE_TRUTH as STORE_TRUTH_DATA,
+  storeTruthForSource as storeTruthForSourceData,
+  storeStatusLabel as storeStatusLabelData,
+  offerTrustSeal as offerTrustSealData,
+} from '../../lib/store-truth.js';
 export { formatRelativeTime, formatSyncTimestamp };
 
-export interface FeaturedStore {
+export type StoreStatus = 'integrada' | 'em-correcao' | 'em-breve' | 'manual' | 'vitrine';
+
+export interface StoreTruth {
   id: string;
   name: string;
   queryTerm: string;
+  aliases: string[];
+  status: StoreStatus;
+  modeLabel: string;
+  note: string;
+  featured: boolean;
+}
+
+export interface FeaturedStore extends StoreTruth {
   bgColor: string;
   textColor: string;
   integrationId: string;
   portalUrl: string;
-  modeLabel: string;
 }
 
-export const FEATURED_STORES: FeaturedStore[] = [
-  {
-    id: 'amazon',
-    name: 'Amazon',
-    queryTerm: 'Amazon',
-    bgColor: '#222222',
-    textColor: '#FFFFFF',
-    integrationId: 'AMAZON',
-    portalUrl: 'https://www.amazon.com.br/',
-    modeLabel: 'Creators API',
-  },
-  {
-    id: 'mercado-livre',
-    name: 'Mercado Livre',
-    queryTerm: 'Mercado Livre',
-    bgColor: '#FFE600',
-    textColor: '#1E293B',
-    integrationId: 'MERCADOLIVRE',
-    portalUrl: 'https://www.mercadolivre.com.br/',
-    modeLabel: 'Link Oficial',
-  },
-  {
-    id: 'aliexpress',
-    name: 'AliExpress',
-    queryTerm: 'AliExpress',
-    bgColor: '#FF2651',
-    textColor: '#FFFFFF',
-    integrationId: 'ALIEXPRESS',
-    portalUrl: 'https://pt.aliexpress.com/',
-    modeLabel: 'Open Platform',
-  },
-  {
-    id: 'shopee',
-    name: 'Shopee',
-    queryTerm: 'Shopee',
-    bgColor: '#F6412E',
-    textColor: '#FFFFFF',
-    integrationId: 'SHOPEE',
-    portalUrl: 'https://shopee.com.br/',
-    modeLabel: 'Open API',
-  },
-  {
-    id: 'magalu',
-    name: 'Magalu',
-    queryTerm: 'Magalu',
-    bgColor: '#0E89FF',
-    textColor: '#FFFFFF',
-    integrationId: 'MAGALU',
-    portalUrl: 'https://www.magazineluiza.com.br/',
-    modeLabel: 'Parceiro Magalu',
-  },
-  {
-    id: 'kabum',
-    name: 'KaBuM!',
-    queryTerm: 'KaBuM!',
-    bgColor: '#FF6500',
-    textColor: '#FFFFFF',
-    integrationId: 'RETAIL_PARTNERS',
-    portalUrl: 'https://www.kabum.com.br/',
-    modeLabel: 'API Parceiros',
-  },
-];
+const STORE_PRESENTATION: Record<string, { bgColor: string; textColor: string; integrationId: string; portalUrl: string }> = {
+  amazon: { bgColor: '#222222', textColor: '#FFFFFF', integrationId: 'AMAZON', portalUrl: 'https://www.amazon.com.br/' },
+  'mercado-livre': { bgColor: '#FFE600', textColor: '#1E293B', integrationId: 'MERCADOLIVRE', portalUrl: 'https://www.mercadolivre.com.br/' },
+  aliexpress: { bgColor: '#FF2651', textColor: '#FFFFFF', integrationId: 'ALIEXPRESS', portalUrl: 'https://pt.aliexpress.com/' },
+  shopee: { bgColor: '#F6412E', textColor: '#FFFFFF', integrationId: 'SHOPEE', portalUrl: 'https://shopee.com.br/' },
+  magalu: { bgColor: '#0E89FF', textColor: '#FFFFFF', integrationId: 'MAGALU', portalUrl: 'https://www.magazineluiza.com.br/' },
+  kabum: { bgColor: '#FF6500', textColor: '#FFFFFF', integrationId: 'RETAIL_PARTNERS', portalUrl: 'https://www.kabum.com.br/' },
+};
 
-export const ALL_DIRECTORY_STORES = [
-  'Amazon',
-  'Mercado Livre',
-  'Shopee',
-  'AliExpress',
-  'Magalu',
-  'KaBuM!',
-  'Casas Bahia',
-  'Americanas',
-  'SHEIN',
-  'Temu',
-  'Lomadee',
-  'Hotmart',
+// Ordem de vitrine histórica do painel (nenhuma função/loja sai).
+const FEATURED_ORDER = ['amazon', 'mercado-livre', 'aliexpress', 'shopee', 'magalu', 'kabum'];
+
+export const STORE_TRUTH: StoreTruth[] = STORE_TRUTH_DATA as StoreTruth[];
+
+export const FEATURED_STORES: FeaturedStore[] = FEATURED_ORDER.map((id) => {
+  const store = STORE_TRUTH.find((item) => item.id === id) as StoreTruth;
+  return { ...store, ...STORE_PRESENTATION[id] };
+});
+
+const DIRECTORY_ORDER = [
+  'Amazon', 'Mercado Livre', 'Shopee', 'AliExpress', 'Magalu', 'KaBuM!',
+  'Casas Bahia', 'Americanas', 'SHEIN', 'Temu', 'Lomadee', 'Hotmart',
 ];
+export const ALL_DIRECTORY_STORES = DIRECTORY_ORDER.filter((name) =>
+  STORE_TRUTH.some((store) => store.name === name),
+);
+
+export function storeTruthForSource(source: string): StoreTruth | null {
+  return storeTruthForSourceData(source) as StoreTruth | null;
+}
+
+export function storeStatusLabel(store: StoreTruth | null | undefined): string {
+  return storeStatusLabelData(store);
+}
+
+export function offerTrustSeal(
+  offer: Offer,
+  options: { catalogGeneratedAt?: string | null; feedStatus?: string | null } = {},
+) {
+  return (offerTrustSealData as (o: Offer, opts: typeof options) => unknown)(offer, options) as {
+    store: StoreTruth | null;
+    sourceLabel: string;
+    verifiedAt: string | null;
+    expiresAt: string | null;
+    catalogGeneratedAt: string | null;
+    discountBasis: string;
+    stale: boolean;
+    validityLabel: string;
+  };
+}
 
 export type RadarCategoryIconKey =
   | 'food'

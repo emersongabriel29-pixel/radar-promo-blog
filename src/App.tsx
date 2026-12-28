@@ -45,6 +45,8 @@ import type {
 import {
   ALL_DIRECTORY_STORES,
   FEATURED_STORES,
+  STORE_TRUTH,
+  storeStatusLabel,
   RADAR_CATEGORIES,
   formatBrl,
   formatSyncTimestamp,
@@ -1358,6 +1360,9 @@ export default function App() {
                   <p className="text-xs sm:text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC] truncate w-full text-center leading-tight">
                     {store.name}
                   </p>
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-[#4C607A] dark:text-[#9CB1C9]">
+                    {storeStatusLabel(store)}
+                  </span>
                 </button>
               );
             })}
@@ -1592,6 +1597,8 @@ export default function App() {
                       onCopyCoupon={(code) =>
                         copyToClipboard(code, `Cupom ${code} copiado para a área de transferência`)
                       }
+                      catalogGeneratedAt={generatedAt}
+                      feedStatus={feedStatus}
                       onShare={handleShareOffer}
                       onCreateAlertFromOffer={(o) =>
                         openNewAlertModal({
@@ -1825,11 +1832,12 @@ export default function App() {
                 id="stores-directory-heading"
                 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-[#F3F7FC] tracking-tight"
               >
-                Lojas parceiras
+                Lojas e estado real
               </h2>
               <p className="text-sm text-[#4C607A] dark:text-[#9CB1C9] mt-1.5 max-w-2xl leading-relaxed">
-                Escolha sua loja favorita para encontrar as melhores ofertas, acompanhar descontos
-                reais e aproveitar cupons ativos em um só lugar.
+                Estado real de cada loja, num cadastro único: integrada alimenta o catálogo;
+                em correção, em breve e manual ainda não prometem oferta — crie um alerta e
+                sinalize demanda.
               </p>
             </div>
 
@@ -1856,22 +1864,61 @@ export default function App() {
                         <p className="text-xs font-mono text-[#4C607A] dark:text-[#9CB1C9] tabular-nums">
                           {storeOffers.length} ofertas carregadas · {couponCount} com cupom
                         </p>
+                        <p className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8]">
+                          {storeStatusLabel(store)} · {store.modeLabel}
+                        </p>
+                        <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9] leading-relaxed">
+                          {store.note}
+                        </p>
                       </div>
                     </div>
 
                     <div className="px-5 pb-5 pt-3.5 border-t border-[#DCE4F0] dark:border-[#1E3552] flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectFeaturedStore(store.queryTerm)}
-                        className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8] hover:underline cursor-pointer"
-                      >
-                        Ver ofertas
-                      </button>
+                      {store.status === 'integrada' || store.status === 'em-correcao' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFeaturedStore(store.queryTerm)}
+                          className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8] hover:underline cursor-pointer"
+                        >
+                          Ver ofertas
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openNewAlertModal({ term: '', price: '', store: store.name })}
+                          className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8] hover:underline cursor-pointer"
+                        >
+                          Criar alerta (só alerta por enquanto)
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {view === 'lojas' && (
+          <section aria-labelledby="stores-soon-heading" className="space-y-3">
+            <h3 id="stores-soon-heading" className="text-base font-extrabold text-[#0F1E36] dark:text-[#F3F7FC]">
+              Demais lojas do cadastro
+            </h3>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {STORE_TRUTH.filter((store) => !FEATURED_STORES.some((f) => f.id === store.id)).map((store) => (
+                <li key={store.id} className="bg-white dark:bg-[#102036] border border-[#DCE4F0] dark:border-[#1E3552] rounded-2xl p-4 space-y-1">
+                  <p className="text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC]">
+                    {store.name} <span className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8]">· {storeStatusLabel(store)}</span>
+                  </p>
+                  <p className="text-xs text-[#4C607A] dark:text-[#9CB1C9] leading-relaxed">{store.note}</p>
+                  {store.status === 'integrada' ? (
+                    <button type="button" onClick={() => handleSelectFeaturedStore(store.queryTerm)} className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8] hover:underline cursor-pointer">Ver ofertas</button>
+                  ) : (
+                    <button type="button" onClick={() => openNewAlertModal({ term: '', price: '', store: store.name })} className="text-xs font-bold text-[#1769E0] dark:text-[#38BDF8] hover:underline cursor-pointer">Criar alerta</button>
+                  )}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
@@ -2238,10 +2285,10 @@ export default function App() {
 
           <div>
             <h3 className="text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC] mb-3">
-              Principais lojas
+              Lojas integradas
             </h3>
             <ul className="space-y-2 text-sm text-[#4C607A] dark:text-[#9CB1C9]">
-              {FEATURED_STORES.slice(0, 5).map((store) => (
+              {STORE_TRUTH.filter((store) => store.status === 'integrada' || store.status === 'em-correcao').map((store) => (
                 <li key={store.id}>
                   <button
                     type="button"
@@ -2249,6 +2296,23 @@ export default function App() {
                     className="hover:text-[#1769E0] dark:hover:text-[#38BDF8] cursor-pointer"
                   >
                     {store.name}
+                    {store.status === 'em-correcao' ? ' (em correção)' : ''}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <h3 className="text-sm font-bold text-[#0F1E36] dark:text-[#F3F7FC] mt-5 mb-3">
+              Em breve / manual (só alerta)
+            </h3>
+            <ul className="space-y-2 text-sm text-[#4C607A] dark:text-[#9CB1C9]">
+              {STORE_TRUTH.filter((store) => store.status !== 'integrada' && store.status !== 'em-correcao').map((store) => (
+                <li key={store.id}>
+                  <button
+                    type="button"
+                    onClick={() => openNewAlertModal({ term: '', price: '', store: store.name })}
+                    className="hover:text-[#1769E0] dark:hover:text-[#38BDF8] cursor-pointer"
+                  >
+                    {store.name} ({storeStatusLabel(store).toLowerCase()})
                   </button>
                 </li>
               ))}

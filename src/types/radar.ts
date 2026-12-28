@@ -16,6 +16,7 @@ export interface Offer {
   category: string;
   couponCode: string;
   createdAt: string | null;
+  priceVerifiedAt?: string | null;
 }
 
 export interface OffersResponse {

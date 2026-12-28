@@ -20,6 +20,9 @@ import {
   formatBrl,
   formatRelativeTime,
   isSafeHttpsUrl,
+  offerTrustSeal,
+  storeStatusLabel,
+  storeTruthForSource,
 } from '../data/stores';
 import { StoreBadge } from './BrandMarks';
 
@@ -284,7 +287,14 @@ export function CouponsPage({
                       : 'bg-[#EDF2F9] dark:bg-[#0D1B30] text-[#4C607A] dark:text-[#9CB1C9] hover:text-[#0F1E36] dark:hover:text-[#F3F7FC]'
                   }`}
                 >
-                  {storeKey === 'ALL' ? 'Todas as lojas' : storeKey}
+                  {storeKey === 'ALL'
+                    ? 'Todas as lojas'
+                    : (() => {
+                        const truth = storeTruthForSource(storeKey);
+                        return truth && truth.status !== 'integrada'
+                          ? `${storeKey} (${storeStatusLabel(truth).toLowerCase()})`
+                          : storeKey;
+                      })()}
                 </button>
               );
             })}
@@ -375,11 +385,15 @@ export function CouponsPage({
                 onChange={(e) => setDraftStore(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl bg-[#F4F7FB] dark:bg-[#091322] border border-[#DCE4F0] dark:border-[#1E3552] text-sm text-[#0F1E36] dark:text-[#F3F7FC] focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
               >
-                {ALL_DIRECTORY_STORES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
+                {ALL_DIRECTORY_STORES.map((st) => {
+                  const truth = storeTruthForSource(st);
+                  return (
+                    <option key={st} value={st}>
+                      {st}
+                      {truth && truth.status !== 'integrada' ? ` (${storeStatusLabel(truth).toLowerCase()})` : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -489,6 +503,13 @@ export function CouponsPage({
                     <h3 className="text-sm sm:text-base font-bold text-[#0F1E36] dark:text-[#F3F7FC] leading-snug line-clamp-2">
                       {offer.title}
                     </h3>
+                    <p className="flex items-start gap-1.5 text-xs text-[#4C607A] dark:text-[#9CB1C9] leading-relaxed">
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#087D5B] dark:text-[#22C98B] mt-0.5" />
+                      <span>
+                        {offerTrustSeal(offer).sourceLabel} · {offerTrustSeal(offer).discountBasis} ·{' '}
+                        {offerTrustSeal(offer).validityLabel}
+                      </span>
+                    </p>
 
                     <div className="flex items-baseline gap-2.5 flex-wrap">
                       <span className="text-xl font-extrabold font-mono text-[#0F1E36] dark:text-[#F3F7FC] tabular-nums">

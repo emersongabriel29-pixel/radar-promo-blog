@@ -8,9 +8,16 @@ import {
   Share2,
   Tag,
   Bell,
+  ShieldCheck,
 } from 'lucide-react';
 import type { Offer } from '../types/radar';
-import { formatBrl, formatRelativeTime, isSafeHttpsUrl } from '../data/stores';
+import {
+  formatBrl,
+  formatRelativeTime,
+  formatSyncTimestamp,
+  isSafeHttpsUrl,
+  offerTrustSeal,
+} from '../data/stores';
 
 interface DealCardProps {
   offer: Offer;
@@ -20,6 +27,8 @@ interface DealCardProps {
   onCopyCoupon: (code: string) => Promise<boolean>;
   onShare: (offer: Offer) => void;
   onCreateAlertFromOffer: (offer: Offer) => void;
+  catalogGeneratedAt?: string | null;
+  feedStatus?: string | null;
 }
 
 export function DealCard({
@@ -30,6 +39,8 @@ export function DealCard({
   onCopyCoupon,
   onShare,
   onCreateAlertFromOffer,
+  catalogGeneratedAt = null,
+  feedStatus = null,
 }: DealCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -37,6 +48,7 @@ export function DealCard({
   const hasValidLink = isSafeHttpsUrl(offer.affiliateUrl);
   const hasDiscount = offer.discountPercent > 0;
   const hasOriginalPrice = offer.originalPrice > offer.currentPrice && offer.originalPrice > 0;
+  const seal = offerTrustSeal(offer, { catalogGeneratedAt, feedStatus });
 
   const handleCopyCoupon = async () => {
     if (!offer.couponCode) return;
@@ -125,6 +137,29 @@ export function DealCard({
                 </span>
               )}
             </div>
+          </div>
+
+          <div
+            aria-label="Selo de confiança da oferta"
+            className="flex items-start gap-2 rounded-xl border border-[#DCE4F0] dark:border-[#1E3552] bg-[#F4F7FB] dark:bg-[#091322] px-3.5 py-2.5 text-xs text-[#4C607A] dark:text-[#9CB1C9]"
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0 text-[#087D5B] dark:text-[#22C98B] mt-0.5" />
+            <p className="leading-relaxed">
+              <span className="font-bold text-[#0F1E36] dark:text-[#F3F7FC]">{seal.sourceLabel}</span>
+              {' · '}
+              {seal.verifiedAt
+                ? `Preço revalidado em ${formatSyncTimestamp(seal.verifiedAt)} (horário de Brasília)`
+                : seal.catalogGeneratedAt
+                  ? `Catálogo verificado em ${formatSyncTimestamp(seal.catalogGeneratedAt)} (horário de Brasília)`
+                  : 'Preço oficial na publicação'}
+              {' · '}
+              {seal.discountBasis}
+              {' · '}
+              {seal.expiresAt
+                ? `Válida até ${formatSyncTimestamp(seal.expiresAt)} sem revalidação`
+                : seal.validityLabel}
+              {seal.stale ? ' · Catálogo desatualizado: confirme o preço na loja.' : ''}
+            </p>
           </div>
 
           {offer.couponCode && (

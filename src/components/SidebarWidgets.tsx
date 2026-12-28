@@ -18,7 +18,13 @@ import {
   isRunningInIframe,
   type ChromeNotificationPermission,
 } from '../lib/chromeNotifications';
-import { ALL_DIRECTORY_STORES, formatBrl, offerMatchesAlert } from '../data/stores';
+import {
+  ALL_DIRECTORY_STORES,
+  formatBrl,
+  offerMatchesAlert,
+  storeStatusLabel,
+  storeTruthForSource,
+} from '../data/stores';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface StoreFilterSidebarProps {
@@ -93,7 +99,13 @@ export function StoreFilterSidebar({
                 onChange={() => onToggleStore(store)}
                 className="w-4 h-4 rounded accent-[#1769E0] shrink-0 cursor-pointer"
               />
-              <span className="truncate">{store}</span>
+              <span className="truncate">
+                {store}
+                {(() => {
+                  const truth = storeTruthForSource(store);
+                  return truth && truth.status !== 'integrada' ? ` (${storeStatusLabel(truth).toLowerCase()})` : '';
+                })()}
+              </span>
             </label>
           );
         })}
@@ -522,11 +534,15 @@ export function CreateAlertModal({
                 className="w-full h-11 px-3 rounded-xl border border-[#DCE4F0] dark:border-[#1E3552] bg-[#F4F7FB] dark:bg-[#091322] text-sm text-[#0F1E36] dark:text-[#F3F7FC] focus:outline-none focus:border-[#1769E0] dark:focus:border-[#38BDF8]"
               >
                 <option value="">Todas as lojas</option>
-                {ALL_DIRECTORY_STORES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
+                {ALL_DIRECTORY_STORES.map((s) => {
+                  const truth = storeTruthForSource(s);
+                  return (
+                    <option key={s} value={s}>
+                      {s}
+                      {truth && truth.status !== 'integrada' ? ` (${storeStatusLabel(truth).toLowerCase()} — só alerta)` : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
